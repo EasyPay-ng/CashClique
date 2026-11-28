@@ -216,6 +216,12 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 .video-shell:hover .vs-play,.video-shell:focus-visible .vs-play{transform:scale(1.08);}
 .video-shell .vs-label{font-size:14px;font-weight:600;}
 .video-shell .vs-hint{font-size:11.5px;color:#cbd5e1;display:flex;align-items:center;gap:6px;}
+/* A video with a captured thumbnail: the frame shows first, the tap-to-play
+   shell floats over it — the picture is visible before anyone plays. */
+.video-thumb{position:relative;width:100%;aspect-ratio:16/9;max-height:520px;margin-top:12px;border-radius:12px;overflow:hidden;border:1px solid var(--cc-border, #f1f5f9);background:radial-gradient(circle at 50% 40%,#2b2b30,#0b0b0d 70%);}
+.video-thumb .media-frame{position:absolute;inset:0;margin:0;width:100%;height:100%;aspect-ratio:auto;max-height:none;border-radius:0;border:none;background:none;}
+.video-thumb .video-shell{position:absolute;inset:0;margin:0;width:100%;height:100%;aspect-ratio:auto;max-height:none;border-radius:0;border:none;background:rgba(11,11,13,0.30);}
+.video-thumb .video-shell.playing{background:#000;}
 .video-shell .vs-hint i{color:#4ade80;}
 .video-shell video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
 .video-shell.playing{cursor:default;padding:0;background:#000;}
@@ -1193,10 +1199,23 @@ function playFeedVideo(shell) {
 
 function mediaHTML(post) {
     if (post.mediaKind === "video") {
+        const postId = post.originalPostId || post.id;
+        if (post.imageSrc) {
+            // The captured thumbnail shows before anyone plays; the shell
+            // (and the video bytes) only load on a tap.
+            return `<div class="video-thumb">
+                ${lazyImageFrameHTML(post.imageSrc)}
+                ${videoShellHTML({
+                    videoUrl: post.videoUrl,
+                    poster: post.imageSrc,
+                    postId
+                })}
+            </div>`;
+        }
         return videoShellHTML({
             videoUrl: post.videoUrl,
             poster: post.imageSrc,
-            postId: post.originalPostId || post.id
+            postId
         });
     }
     if (post.mediaKind === "image") {
@@ -1621,6 +1640,27 @@ async function loadFeed() {
     }
 }
 
+// When the current filter (Videos tab, search, category) matches nothing in
+// the loaded pool, the archive may simply hold more pages — fetch a few more
+// rounds before leaving the reader on the empty state.
+let filterPaging = false;
+async function ensureFilterMatches(maxPages = 6) {
+    if (filterPaging) return;
+    if (currentFeedTab === "history") return;
+    if (feedExhausted && throwbacksExhausted) return;
+    if (filteredPosts().length > 0) return;
+    filterPaging = true;
+    try {
+        for (let page = 0; page < maxPages; page++) {
+            if (feedExhausted && throwbacksExhausted) break;
+            await loadMorePosts();
+            if (filteredPosts().length > 0) break;
+        }
+    } finally {
+        filterPaging = false;
+    }
+}
+
 async function loadMorePosts() {
     if (loadingMore) return;
     const canLoadNewer = !feedExhausted && feedCursor;
@@ -1852,10 +1892,19 @@ function adForPostMap(posts) {
 }
 
 function emptyFeedHTML(message) {
+    // When the loaded pool is simply too small for this filter (the Videos tab,
+    // a search, a category), keep a way to page the archive instead of leaving
+    // the reader stuck on an empty screen. The button and the normal feed foot
+    // never render together, so the id stays unique.
+    const canPage = !(feedExhausted && throwbacksExhausted) && currentFeedTab !== "history";
+    const more = canPage
+        ? `<button class="load-more-btn" id="load-more"><i class="fas fa-arrow-down"></i> Load more posts</button>`
+        : "";
     return `
         <div class="post" style="text-align:center;padding:40px 20px;">
             <i class="fas fa-folder-open" style="font-size:40px;color:#cbd5e1;margin-bottom:15px;"></i>
             <p style="color:#64748b;font-weight:500;">${message}</p>
+            ${more}
         </div>`;
 }
 
@@ -1912,6 +1961,7 @@ function renderFeed(options = {}) {
                             : "No posts found.";
         feed.innerHTML = emptyFeedHTML(message);
         syncFeedChrome();
+        ensureFilterMatches();
         return;
     }
 

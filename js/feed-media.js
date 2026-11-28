@@ -26,7 +26,7 @@ export function escapeAttribute(value) {
  * older ones embedded a base64 payload (or a bare base64 string).
  */
 export function postImageSrc(data) {
-    const raw = data && (data.imageUrl || data.imageBase64 || data.image);
+    const raw = data && (data.imageUrl || data.imageBase64 || data.image || data.thumbnailUrl || data.thumbnailBase64);
     if (!raw) return "";
     const value = String(raw).trim();
     if (!value) return "";

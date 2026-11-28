@@ -517,7 +517,7 @@ window.filterPosts = () => {
             ? `<div class="media-tag"><i class="fas fa-video"></i> Video</div>`
             : `<div class="media-tag"><i class="fas fa-image"></i> Photo</div>`;
 
-        const rawPhoto = post.imageUrl || post.imageBase64 || post.image || '';
+        const rawPhoto = post.imageUrl || post.imageBase64 || post.image || (isVideo ? (post.thumbnailUrl || post.thumbnailBase64 || '') : '');
         const photoSrc = !rawPhoto ? '' :
             (rawPhoto.startsWith('data:') || rawPhoto.startsWith('http') || rawPhoto.startsWith('blob:')
                 ? rawPhoto
@@ -534,8 +534,9 @@ window.filterPosts = () => {
                 <div class="post-type-overlay">${mediaBadgeHTML}</div>
                 <div class="post-ad-overlay">${adBadgeHTML}</div>
                 ${isVideo
-                    ? `<div class="post-image" style="background:linear-gradient(135deg,#1f2937,#0f172a);display:flex;align-items:center;justify-content:center;">
-                           <span style="width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,#ff6a00,#ee5a00);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(255,106,0,0.4);"><i class="fas fa-play" style="font-size:17px;margin-left:3px;"></i></span>
+                    ? `<div class="post-image" style="position:relative;background:linear-gradient(135deg,#1f2937,#0f172a);display:flex;align-items:center;justify-content:center;">
+                           ${photoSrc ? `<img src="${photoSrc}" alt="Video thumbnail" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">` : ''}
+                           <span style="position:relative;width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,#ff6a00,#ee5a00);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(255,106,0,0.4);"><i class="fas fa-play" style="font-size:17px;margin-left:3px;"></i></span>
                        </div>`
                     : photoHTML}
             </div>

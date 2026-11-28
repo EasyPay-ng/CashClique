@@ -121,3 +121,17 @@ test("side menu: every page offers the same entries", () => {
         assert.match(sidebar, /id="(logout|logoutBtn|sidebar-logout)"/, `${page}: side menu keeps a logout action`);
     }
 });
+
+test("post.html: a video post carries a thumbnail for the feed", () => {
+    const source = read("post.html");
+    assert.match(source, /captureVideoThumbnail\(file\)/, "a frame is grabbed while the video is still local");
+    assert.match(source, /uploadVideoThumbnail\(selectedVideoThumb\)/, "the thumbnail goes to Storage like a photo");
+    assert.match(source, /thumbnailUrl: thumbnailUrl/, "the post document stores the thumbnail URL");
+    assert.match(source, /thumbnailBase64: thumbnailBase64/, "an embedded copy covers a failed upload");
+});
+
+test("dashboard: an empty filter keeps paging the archive instead of giving up", () => {
+    const source = read("dashboard.html");
+    assert.match(source, /function ensureFilterMatches\(/, "the empty state can ask for more pages");
+    assert.match(source, /ensureFilterMatches\(\);/);
+});

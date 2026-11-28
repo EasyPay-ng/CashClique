@@ -160,3 +160,12 @@ test("feed media: attribute escaping keeps markup safe", () => {
     assert.equal(escapeAttribute('a"b&c<d>'), "a&quot;b&amp;c&lt;d&gt;");
     assert.equal(escapeAttribute(null), "");
 });
+
+test("feed media: video thumbnails fill in for posts without a photo", () => {
+    assert.equal(postImageSrc({ thumbnailUrl: PHOTO_URL }), PHOTO_URL);
+    assert.equal(postImageSrc({ thumbnailBase64: RAW_BASE64 }), `data:image/jpeg;base64,${RAW_BASE64}`);
+    assert.equal(postImageSrc({ imageUrl: PHOTO_URL, thumbnailUrl: "https://t.example/x.jpg" }), PHOTO_URL,
+        "an uploaded photo still wins over the video thumbnail");
+    assert.equal(postMediaKind({ videoUrl: VIDEO_URL, thumbnailUrl: PHOTO_URL }), "video",
+        "a thumbnailed video is still a video, not a photo");
+});

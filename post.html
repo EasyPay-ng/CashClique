@@ -370,6 +370,8 @@ let currentUser = null;
 let selectedCategory = null;
 let selectedImageBase64 = null;
 let videoDownloadUrl = null;
+let selectedVideoThumb = null;
+let videoFilePicked = false;
 let uploadTask = null;
 let isDropdownOpen = false;
 
@@ -583,6 +585,59 @@ document.getElementById('remove-image').addEventListener('click', (e) => {
 // FIREBASE STORAGE VIDEO UPLOAD
 // ============================================
 
+// Grab one frame from the picked video while the file is still local, so the
+// feed can show a thumbnail before anyone presses play. Failure is fine: the
+// video still posts, it just keeps the plain tap-to-play shell.
+function captureVideoThumbnail(file) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    try {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.preload = 'auto';
+      video.muted = true;
+      video.playsInline = true;
+      const draw = () => {
+        try {
+          const width = Math.min(640, video.videoWidth || 640);
+          const height = Math.round((video.videoHeight || 360) * (width / (video.videoWidth || 640)));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(video, 0, 0, width, height);
+          finish(canvas.toDataURL('image/jpeg', 0.8));
+        } catch (error) {
+          finish(null);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      video.onloadeddata = () => {
+        const seekTo = Math.min(1, (video.duration || 2) * 0.12);
+        if (seekTo < 0.05) { draw(); return; }
+        try { video.currentTime = seekTo; } catch (error) { draw(); }
+      };
+      video.onseeked = draw;
+      video.onerror = () => {
+        URL.revokeObjectURL(url);
+        finish(null);
+      };
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        finish(null);
+      }, 5000);
+      video.src = url;
+    } catch (error) {
+      finish(null);
+    }
+  });
+}
+
 document.getElementById('post-video').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -597,6 +652,9 @@ document.getElementById('post-video').addEventListener('change', async (e) => {
     showToast("Invalid format. Use MP4, MOV, or WEBM", "error");
     return;
   }
+  
+  videoFilePicked = true;
+  selectedVideoThumb = await captureVideoThumbnail(file);
   
   const uploadArea = document.getElementById('video-upload-area');
   const progressBar = document.getElementById('video-progress-bar');
@@ -661,6 +719,8 @@ document.getElementById('remove-video').addEventListener('click', () => {
   }
   
   videoDownloadUrl = null;
+  videoFilePicked = false;
+  selectedVideoThumb = null;
   document.getElementById('post-video').value = '';
   document.getElementById('video-url').value = '';
   document.getElementById('video-info').style.display = 'none';
@@ -683,6 +743,9 @@ document.getElementById('post-btn').addEventListener('click', async () => {
   if (!selectedCategory) return showToast("Please select a category", "error");
   if (!text && !selectedImageBase64 && !videoDownloadUrl) return showToast("Please add content", "error");
   if (text.length < 10) return showToast("Post must be at least 10 characters", "error");
+  // Publishing while the video is still uploading would save the post without
+  // it — the finished upload would have no post to belong to.
+  if (videoFilePicked && !videoDownloadUrl) return showToast("Please wait for the video to finish uploading", "info");
   
   const btn = document.getElementById('post-btn');
   btn.disabled = true;
@@ -709,6 +772,19 @@ document.getElementById('post-btn').addEventListener('click', async () => {
     const allowAds = isOnActiveOpportunity ? (allowAdsToggle ? allowAdsToggle.checked : true) : false;
     const canBoost = !allowAds;
 
+    // The video thumbnail follows the photo rules: uploaded to Storage so the
+    // post document stays small, with an embedded copy only if the upload fails.
+    let thumbnailUrl = null;
+    let thumbnailBase64 = selectedVideoThumb || null;
+    if (selectedVideoThumb) {
+      try {
+        thumbnailUrl = await uploadVideoThumbnail(selectedVideoThumb);
+        thumbnailBase64 = null; // the document no longer carries the frame
+      } catch (error) {
+        console.warn("Thumbnail upload failed, keeping the embedded copy:", error);
+      }
+    }
+
     await addDoc(collection(db, "posts"), {
       userId: currentUser.uid,
       username: username,
@@ -718,6 +794,8 @@ document.getElementById('post-btn').addEventListener('click', async () => {
       imageUrl: imageUrl,
       imageBase64: imageBase64,
       videoUrl: videoDownloadUrl || null,
+      thumbnailUrl: thumbnailUrl,
+      thumbnailBase64: thumbnailBase64,
       allowAds: allowAds,
       canBoost: canBoost,
       boostedLikes: 0,
@@ -764,6 +842,15 @@ function dataUrlToBlob(dataUrl) {
 async function uploadPostImage(dataUrl) {
   const blob = dataUrlToBlob(dataUrl);
   const path = `images/${currentUser.uid}/${Date.now()}_post.jpg`;
+  const snapshot = await uploadBytesResumable(ref(storage, path), blob);
+  return getDownloadURL(snapshot.ref);
+}
+
+async function uploadVideoThumbnail(dataUrl) {
+  const blob = dataUrlToBlob(dataUrl);
+  // Reuses the images/ prefix: the same Storage path rules cover photo and
+  // thumbnail uploads.
+  const path = `images/${currentUser.uid}/${Date.now()}_thumb.jpg`;
   const snapshot = await uploadBytesResumable(ref(storage, path), blob);
   return getDownloadURL(snapshot.ref);
 }
