@@ -91,13 +91,13 @@ test("thumbnails on the profile and my-content grids download no video", () => {
 
 test("side menu: every page offers the same entries", () => {
     const pages = [
-        "dashboard.html",
         "my-content.html",
         "earnings.html",
         "opportunities.html",
         "settings.html",
         "post.html",
-        "boost.html"
+        "boost.html",
+        "profile.html"
     ];
     const entries = [
         'href="dashboard.html"',
@@ -120,4 +120,37 @@ test("side menu: every page offers the same entries", () => {
         }
         assert.match(sidebar, /id="(logout|logoutBtn|sidebar-logout)"/, `${page}: side menu keeps a logout action`);
     }
+});
+
+test("side menu: the shorts dashboard hands its menu to the profile page", () => {
+    // The dashboard is now the immersive shorts feed: no side menu there.
+    const dashboard = read("dashboard.html");
+    assert.ok(dashboard.indexOf('class="sidebar"') === -1, "the shorts feed has no side menu");
+
+    // Its bottom nav carries the five mockup destinations instead.
+    for (const entry of ['href="dashboard.html"', 'href="dashboard.html?feed=discover"', 'href="post.html"', 'href="profile.html"']) {
+        assert.ok(dashboard.includes(entry), `dashboard.html: bottom nav is missing ${entry}`);
+    }
+    assert.match(dashboard, /id="notification-bell"/, "the Inbox tab opens notifications");
+
+    // Nothing was removed: the old dashboard menu lives on the profile page.
+    const profile = read("profile.html");
+    const sidebar = profile.slice(profile.indexOf('class="sidebar"'));
+    for (const entry of [
+        'href="dashboard.html"',
+        'href="dashboard.html?feed=discover"',
+        'href="dashboard.html?feed=videos"',
+        'href="dashboard.html?feed=following"',
+        'href="dashboard.html?feed=history"',
+        'href="my-content.html"',
+        'href="earnings.html"',
+        'href="opportunities.html"',
+        'href="boost.html"',
+        'href="post.html"',
+        'href="profile.html"',
+        'href="settings.html"'
+    ]) {
+        assert.ok(sidebar.includes(entry), `profile.html: the dashboard menu is missing ${entry}`);
+    }
+    assert.match(sidebar, /id="(logout|logoutBtn|sidebar-logout)"/, "profile.html: the menu keeps a logout action");
 });

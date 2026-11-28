@@ -19,6 +19,7 @@ import {
     PHOTO_URL,
     VIDEO_URL,
     flushTimes,
+    makeFirestore,
     postDoc,
     runDashboard
 } from "./dashboard-harness.mjs";
@@ -327,4 +328,63 @@ test("dashboard feed: Discover has trending, recommended, explore and creators",
     assert.match(markup, /class="creator-grid"/);
     assert.match(markup, /data-creator-id="u1"/);
     assert.doesNotMatch(markup, /data-post-id=/, "creators mode shows people, not the post feed");
+});
+
+test("dashboard feed: a sponsored slide lands after every 3 shorts", async () => {
+    const posts = Array.from({ length: 7 }, (_, index) => postDoc(`p${index + 1}`, {
+        userId: "u1", username: "ada", content: `short ${index + 1}`, category: "Comedy",
+        likes: 1, commentCount: 0, views: 2,
+        timestamp: { toDate: () => new Date(Date.now() - (index + 1) * 60 * 1000) }
+    }));
+    const fb = makeFirestore(posts);
+    const appDoc = postDoc("ad1", {
+        creatorId: "u1", opportunityId: "opp1", status: "approved",
+        title: "JOIN GRIPPDACASH", description: "Earn by playing games", advertiserName: "GripPdaCash"
+    });
+    const snapshot = (docs) => ({ docs, size: docs.length, empty: docs.length === 0, forEach(fn) { docs.forEach(fn); } });
+    const { dom } = runDashboard(posts, {
+        getDocs: async (call) => {
+            const path = call && call.target && call.target.__collection || "";
+            if (path === "applications") return snapshot([appDoc]);
+            return fb.getDocs(call);
+        },
+        getDoc: async (reference) => {
+            if (reference.__doc === "opportunities/opp1") {
+                return {
+                    exists: () => true,
+                    data: () => ({
+                        title: "JOIN GRIPPDACASH",
+                        description: "Earn by playing games, task, etc",
+                        flyer: "", videoUrl: VIDEO_URL, mediaType: "video",
+                        targetUrl: "https://grippdacash.example", advertiserName: "GripPdaCash"
+                    })
+                };
+            }
+            return fb.getDoc(reference);
+        }
+    });
+    await flushTimes(12);
+
+    const markup = dom.getElementById("feed").innerHTML;
+
+    // Every short keeps its own full-screen slide; ads add slides, never replace them.
+    const slidePositions = [...markup.matchAll(/class="post" data-post-id=/g)].map(match => match.index);
+    assert.equal(slidePositions.length, 7, "seven shorts in, seven slides out");
+
+    // The ranked order is the ranker's business; the ad cadence is ours: a
+    // sponsored slide after every third short.
+    const adPositions = [...markup.matchAll(/data-ad-id="ad1"/g)].map(match => match.index);
+    assert.equal(adPositions.length, 2, "two ad slots for seven shorts");
+    assert.ok(adPositions[0] > slidePositions[2] && adPositions[0] < slidePositions[3],
+        "the first ad follows the third short");
+    assert.ok(adPositions[1] > slidePositions[5] && adPositions[1] < slidePositions[6],
+        "an ad also follows the sixth short");
+
+    // Sponsored slide furniture: label, skip countdown and call to action.
+    assert.match(markup, /class="ad-tag"/);
+    assert.match(markup, /Sponsored/);
+    assert.match(markup, /class="ad-skip"/);
+    assert.match(markup, /Skip Ad/);
+    assert.match(markup, /class="ad-cta"/);
+    assert.match(markup, /Join Now/);
 });
