@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="js/theme.js">
 </script>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Dashboard | CashClique</title>
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -18,253 +18,299 @@
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;}
-body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
-.sidebar{width:240px;background:#ff6a00;color:white;padding:20px;display:flex;flex-direction:column;gap:20px;position:fixed;height:100%;transition:0.3s;z-index:999;}
-.sidebar img{width:45px;border-radius:10px;}
-.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px;}
-.sidebar a{color:white;text-decoration:none;padding:12px;border-radius:8px;transition:0.3s;display:flex;align-items:center;gap:10px;}
-.sidebar a:hover{background:rgba(255,255,255,0.2);}
-.sidebar a.active{background:rgba(255,255,255,0.2);}
-.sidebar i{width:20px;text-align:center;}
-.side-nav{display:flex;flex-direction:column;gap:4px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;}
-.side-nav::-webkit-scrollbar{width:5px;}
-.side-nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.3);border-radius:10px;}
-.side-label{font-size:10.5px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;opacity:0.7;margin:12px 6px 2px;}
-.side-label:first-child{margin-top:0;}
-.side-nav a{font-size:14.5px;}
-.side-nav a.nav-active{background:rgba(255,255,255,0.24);box-shadow:inset 3px 0 0 #fff;font-weight:600;}
-.nav-count{margin-left:auto;background:rgba(255,255,255,0.28);border-radius:20px;font-size:11px;font-weight:700;padding:1px 8px;min-width:22px;text-align:center;}
-.side-foot{display:flex;flex-direction:column;gap:6px;border-top:1px solid rgba(255,255,255,0.25);padding-top:12px;}
-.data-saver-note{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--cc-muted, #64748b);background:var(--cc-soft, #f8fafc);border:1px dashed var(--cc-border, #e2e8f0);border-radius:10px;padding:9px 12px;}
-.data-saver-note i{color:#22c55e;}
+html,body{height:100%;}
+body.shorts-page{background:#07060c;color:#fff;overflow:hidden;}
+html[data-theme] body.shorts-page{background:#07060c;color:#fff;}
 
-.sidebar-close {position:absolute;top:15px;right:15px;background:none;border:none;color:white;font-size:24px;cursor:pointer;display:none;width:35px;height:35px;border-radius:50%;align-items:center;justify-content:center;transition:0.2s;}
-.sidebar-close:hover{background:rgba(255,255,255,0.2);}
+/* ==================== SHORTS CHROME (top bar, tabs, nav) ==================== */
+.shorts-topbar{position:fixed;top:0;left:0;right:0;z-index:70;display:flex;align-items:center;gap:10px;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 12px;
+    background:linear-gradient(to bottom,rgba(5,4,12,0.72),rgba(5,4,12,0.25) 70%,transparent);}
+.shorts-logo{display:flex;align-items:center;gap:8px;text-decoration:none;color:#fff;font-weight:700;font-size:17px;white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.45);}
+.shorts-logo img{width:34px;height:34px;border-radius:10px;object-fit:cover;}
+.shorts-logo span i{color:#fbbf24;}
+.shorts-tabs{flex:1;display:flex;justify-content:center;align-items:center;gap:16px;min-width:0;overflow-x:auto;scrollbar-width:none;}
+.shorts-tabs::-webkit-scrollbar{display:none;}
+.shorts-tabs .feed-tab{background:none;border:none;color:rgba(255,255,255,0.72);font-family:'Poppins',sans-serif;font-size:15px;font-weight:600;padding:4px 2px 8px;cursor:pointer;position:relative;white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.45);}
+.shorts-tabs .feed-tab:hover{color:#fff;}
+.shorts-tabs .feed-tab.active{color:#fff;}
+.shorts-tabs .feed-tab.active::after{content:'';position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:22px;height:3px;border-radius:3px;background:linear-gradient(90deg,#a855f7,#fbbf24);}
+.shorts-top-actions{display:flex;align-items:center;gap:6px;}
+.top-icon-btn{position:relative;width:38px;height:38px;border-radius:12px;border:none;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:0.2s;}
+.top-icon-btn:hover{background:rgba(255,255,255,0.24);}
+.top-dot{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:#ef4444;border:1.5px solid rgba(5,4,12,0.8);}
+.slide-counter{position:fixed;top:calc(58px + env(safe-area-inset-top));right:14px;z-index:65;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.14);color:#fff;font-size:11px;font-weight:600;letter-spacing:0.06em;padding:3px 10px;border-radius:999px;backdrop-filter:blur(6px);}
 
-.main{margin-left:240px;width:calc(100% - 240px);padding:20px 32px;max-width:none;margin-right:0;}
-.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;}
-.header-right{display:flex;align-items:center;gap:15px;}
-.user{display:flex;align-items:center;gap:10px;cursor:pointer;padding:8px 12px;border-radius:25px;transition:0.2s;}
-.user:hover{background:rgba(0,0,0,0.05);}
-.user img{width:35px;height:35px;border-radius:50%;object-fit:cover;}
-.user-info{display:flex;align-items:center;gap:5px;}
-
-.verified-badge{background:#1DA1F2;color:white;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;margin-left:3px;}
-.verified-badge-post{background:#1DA1F2;color:white;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;margin-left:5px;vertical-align:middle;}
-
-.notification-bell{position:relative;cursor:pointer;font-size:20px;padding:8px;transition:0.2s;color:var(--cc-ink, #333);}
-.notification-bell:hover{color:#ff6a00;}
-.badge{position:absolute;top:0;right:0;background:#ff0000;color:white;font-size:10px;min-width:16px;height:16px;padding:2px 4px;border-radius:50%;font-weight:600;display:none;text-align:center;line-height:12px;}
-
-.controls-section{background:var(--cc-surface, white);padding:15px 20px;border-radius:16px;box-shadow:0 4px 15px rgba(0,0,0,0.03);margin-bottom:25px;border:1px solid var(--cc-border, #e2e8f0);display:flex;flex-direction:column;gap:15px;}
-
-/* Search and Filter Row */
-.search-filter-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
-.search-bar{flex:1;min-width:200px;display:flex;align-items:center;background:var(--cc-surface, #f8fafc);border-radius:12px;padding:12px 16px;border:2px solid var(--cc-border, #e2e8f0);transition:0.3s;}
-.search-bar:focus-within{border-color:#ff6a00;background:var(--cc-surface, white);box-shadow:0 0 0 4px rgba(255,106,0,0.1);}
-.search-bar i{color:var(--cc-muted, #94a3b8);margin-right:12px;font-size:16px;}
-.search-bar input{border:none;background:transparent;outline:none;width:100%;font-size:14px;font-family:'Poppins',sans-serif;color:var(--cc-ink, #1e293b);}
-.search-bar input::placeholder{color:var(--cc-muted, #94a3b8);}
-
-/* Category Filter Dropdown */
-.category-filter{position:relative;min-width:160px;}
-.category-filter-btn{width:100%;padding:12px 16px;background:var(--cc-surface, #f8fafc);border:2px solid var(--cc-border, #e2e8f0);border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;transition:0.3s;font-size:14px;color:var(--cc-muted, #64748b);font-family:'Poppins',sans-serif;}
-.category-filter-btn:hover,.category-filter-btn.active{border-color:#ff6a00;background:var(--cc-surface, white);}
-.category-filter-btn i{color:var(--cc-muted, #94a3b8);transition:0.3s;}
-.category-filter-btn.active i{transform:rotate(180deg);}
-.category-filter-menu{position:absolute;top:100%;left:0;right:0;margin-top:8px;background:var(--cc-surface, white);border:2px solid var(--cc-border, #e2e8f0);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,0.15);max-height:300px;overflow-y:auto;z-index:100;display:none;}
-.category-filter-menu.show{display:block;}
-.category-filter-item{padding:12px 16px;cursor:pointer;transition:0.2s;font-size:14px;color:var(--cc-ink, #334155);display:flex;align-items:center;gap:10px;}
-.category-filter-item:hover{background:var(--cc-soft, #fff7ed);color:#ff6a00;}
-.category-filter-item.selected{background:linear-gradient(135deg,var(--cc-soft, #fff7ed),var(--cc-soft, #ffedd5));color:#ff6a00;font-weight:600;}
-.category-filter-item i{width:20px;text-align:center;}
-
-.feed-tabs{display:flex;gap:8px;border-bottom:2px solid var(--cc-border, #f1f5f9);width:100%;overflow-x:auto;scrollbar-width:none;}
-.feed-tabs::-webkit-scrollbar{display:none;}
-.feed-tab{flex:1;text-align:center;background:none;border:none;padding:10px 6px;font-size:13.5px;font-weight:600;color:var(--cc-muted, #64748b);cursor:pointer;position:relative;transition:0.3s;font-family:'Poppins',sans-serif;white-space:nowrap;min-width:72px;}
-.feed-tab:hover{color:#ff6a00;}
-.feed-tab.active{color:#ff6a00;}
-.feed-tab.active::after{content:'';position:absolute;bottom:-2px;left:0;width:100%;height:3px;background:#ff6a00;border-radius:3px 3px 0 0;}
-.discover-pills{display:none;gap:8px;padding-top:12px;overflow-x:auto;scrollbar-width:none;}
+/* Mode bar: discover pills + quick feeds (Videos / Watch history) */
+.mode-bar{position:fixed;top:calc(54px + env(safe-area-inset-top));left:0;right:0;z-index:60;display:flex;flex-direction:column;gap:8px;padding:6px 12px;pointer-events:none;}
+.mode-bar > *{pointer-events:auto;}
+.discover-pills{display:none;gap:8px;overflow-x:auto;scrollbar-width:none;}
 .discover-pills::-webkit-scrollbar{display:none;}
 .discover-pills.show{display:flex;}
-.discover-pill{border:1.5px solid var(--cc-border, #e2e8f0);background:var(--cc-surface, #fff);color:var(--cc-muted, #64748b);border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:'Poppins',sans-serif;transition:0.2s;}
-.discover-pill:hover{border-color:#ff6a00;color:#ff6a00;}
-.discover-pill.active{background:#ff6a00;border-color:#ff6a00;color:#fff;}
-.discover-note{display:none;margin-top:10px;font-size:12px;color:var(--cc-muted, #64748b);}
+.discover-pill{border:1.5px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.4);color:rgba(255,255,255,0.82);border-radius:999px;padding:6px 13px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:'Poppins',sans-serif;transition:0.2s;backdrop-filter:blur(6px);}
+.discover-pill:hover{border-color:#c084fc;color:#fff;}
+.discover-pill.active{background:linear-gradient(135deg,#a855f7,#7c3aed);border-color:transparent;color:#fff;}
+.discover-note{display:none;max-width:420px;font-size:11.5px;color:rgba(255,255,255,0.75);text-shadow:0 1px 6px rgba(0,0,0,.5);}
 .discover-pills.show + .discover-note{display:block;}
-.creator-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;}
-.creator-card{background:var(--cc-surface, #fff);border:1px solid var(--cc-border, #e2e8f0);border-radius:16px;padding:18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;box-shadow:0 4px 15px rgba(0,0,0,0.03);}
-.creator-card img{width:64px;height:64px;border-radius:50%;object-fit:cover;cursor:pointer;}
-.creator-card .creator-name{font-weight:600;color:var(--cc-ink, #1e2937);cursor:pointer;}
-.creator-card .creator-stats{font-size:12px;color:var(--cc-muted, #64748b);}
+.quick-feeds{display:flex;gap:8px;align-items:center;}
+.feed-tab.quick-chip{display:inline-flex;align-items:center;gap:6px;background:rgba(0,0,0,0.42);border:1px solid rgba(255,255,255,0.14);color:rgba(255,255,255,0.82);border-radius:999px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:'Poppins',sans-serif;transition:0.2s;backdrop-filter:blur(6px);}
+.feed-tab.quick-chip:hover{border-color:rgba(255,255,255,0.4);color:#fff;}
+.feed-tab.quick-chip.active{background:rgba(255,255,255,0.92);color:#17102b;border-color:transparent;}
+.nav-count{background:rgba(255,255,255,0.22);border-radius:20px;font-size:10px;font-weight:700;padding:1px 7px;min-width:20px;text-align:center;}
+.feed-tab.quick-chip.active .nav-count{background:rgba(23,16,43,0.14);}
 
-.feed{display:flex;flex-direction:column;gap:20px;}
-.post{background:var(--cc-surface, white);padding:20px;border-radius:16px;box-shadow:0 4px 15px rgba(0,0,0,0.03);position:relative;border:1px solid var(--cc-border, #e2e8f0);}
-.post-header{display:flex;align-items:center;gap:12px;margin-bottom:12px;position:relative;padding-right:30px;}
-.post-header img{width:40px;height:40px;border-radius:50%;cursor:pointer;object-fit:cover;}
-.post-author{display:flex;flex-direction:column;flex:1;}
-.post-author-name{display:flex;align-items:center;font-weight:600;color:var(--cc-ink, #1e2937);font-size:15px;cursor:pointer;}
-.post-author-name:hover{text-decoration:underline;}
-.post-time{font-size:12px;color:var(--cc-muted, #64748b);margin-top:2px;}
-.post-repost-by{display:flex;align-items:center;gap:7px;margin-bottom:10px;color:var(--cc-muted, #64748b);font-size:12px;font-weight:600;}
-.post-repost-by i{color:#ff6a00;}
-.post-repost-by a{color:var(--cc-ink, #334155);text-decoration:none;}
-.post-repost-by a:hover{color:#ff6a00;text-decoration:underline;}
-.post p{color:var(--cc-ink, #334155);line-height:1.6;font-size:14.5px;}
-.history-toolbar{background:var(--cc-surface, #fff);border:1px solid var(--cc-border, #e2e8f0);border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:10px;margin-bottom:2px;}
-.history-toolbar i{color:#ff6a00;font-size:18px;}
-.history-toolbar strong{color:var(--cc-ink, #1e2937);font-size:14px;}
-.history-toolbar span{display:block;color:var(--cc-muted, #64748b);font-size:12px;margin-top:2px;}
-.report-modal{position:fixed;inset:0;background:rgba(15,23,42,0.7);display:none;align-items:center;justify-content:center;z-index:4000;backdrop-filter:blur(4px);padding:18px;}
-.report-modal.active{display:flex;}
-.report-card{width:min(440px,100%);background:var(--cc-surface, #fff);border:1px solid var(--cc-border, #e2e8f0);border-radius:18px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,0.24);}
-.report-card h3{display:flex;align-items:center;gap:9px;color:var(--cc-ink, #1e2937);font-size:18px;margin-bottom:6px;}
-.report-card h3 i{color:#ef4444;}
-.report-card p{font-size:12px;color:var(--cc-muted, #64748b);line-height:1.5;margin-bottom:17px;}
-.report-card label{display:block;font-size:13px;font-weight:600;color:var(--cc-ink, #334155);margin:12px 0 6px;}
-.report-card select,.report-card textarea{width:100%;border:1.5px solid var(--cc-border, #cbd5e1);border-radius:10px;padding:11px 12px;font:inherit;font-size:13px;color:var(--cc-ink, #1e2937);background:var(--cc-surface, #fff);outline:none;}
-.report-card select:focus,.report-card textarea:focus{border-color:#ff6a00;box-shadow:0 0 0 3px rgba(255,106,0,0.1);}
-.report-card textarea{min-height:88px;resize:vertical;}
-.report-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;}
-.report-actions button{border:none;border-radius:9px;padding:10px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
-.report-cancel{background:var(--cc-soft, #f1f5f9);color:var(--cc-ink, #334155);}
-.report-submit{background:#ef4444;color:#fff;}
-.report-submit:disabled{opacity:.6;cursor:wait;}
+/* ==================== SHORTS FEED (full-screen vertical snap) ==================== */
+.shorts-feed,#feed{position:fixed;inset:0;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;background:#0b0a14;}
+#feed::-webkit-scrollbar{display:none;}
+#feed > .post,#feed > .ad-slide{position:relative;height:100%;min-height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#0b0a14;color:#fff;}
+#feed > .empty-slide,#feed > .feed-error{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:40px 24px;text-align:center;}
+.slide-media{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
+.slide-media .media-frame,.slide-media .video-shell{margin:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;border:none;border-radius:0;}
+.slide-media .media-frame img{object-fit:cover;cursor:zoom-in;}
+.slide-media .video-shell{background:radial-gradient(circle at 50% 38%,#241b3a,#0b0a14 72%);}
+.slide-media .video-shell.playing video{object-fit:contain;}
+.text-card{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:32px 28px;
+    background:radial-gradient(120% 130% at 22% 12%,#5b21b6 0%,#2e1065 42%,#0b0a14 100%);}
+.text-card p{font-size:22px;line-height:1.55;font-weight:600;text-align:center;max-width:520px;
+    background:linear-gradient(180deg,#fff,#e9d5ff);-webkit-background-clip:text;background-clip:text;color:transparent;}
+.slide-shade{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(to top,rgba(4,3,10,0.78) 0%,rgba(4,3,10,0.25) 30%,transparent 52%),
+               linear-gradient(to bottom,rgba(4,3,10,0.5),transparent 20%);}
+#feed > .post > .priority-badge{position:absolute;top:calc(96px + env(safe-area-inset-top));left:12px;z-index:8;
+    background:linear-gradient(135deg,#a855f7,#fbbf24);color:#17102b;padding:5px 12px;border-radius:999px;font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:5px;box-shadow:0 6px 18px rgba(168,85,247,0.4);}
 
-/* Category Badge Style */
-.post-category{display:inline-block;background:linear-gradient(135deg,#ff6a00,#e55d00);color:white;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:600;margin-bottom:10px;}
+/* Bottom-left info block */
+.slide-info{position:absolute;left:14px;right:96px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:7px;}
+.slide-author{display:flex;align-items:center;gap:7px;cursor:pointer;flex-wrap:wrap;}
+.slide-handle{font-weight:700;font-size:15.5px;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.55);}
+.slide-author .post-time{font-size:11px;color:rgba(255,255,255,0.72);margin:0;text-shadow:0 1px 6px rgba(0,0,0,.5);}
+.slide-caption{font-size:13.5px;line-height:1.5;color:rgba(255,255,255,0.94);text-shadow:0 1px 8px rgba(0,0,0,.55);
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+.slide-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.post-category{background:rgba(255,255,255,0.16);color:#fff;border:1px solid rgba(255,255,255,0.22);}
+.slide-views{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:rgba(255,255,255,0.82);text-shadow:0 1px 6px rgba(0,0,0,.5);}
+.slide-music{display:flex;align-items:center;gap:7px;font-size:12px;color:rgba(255,255,255,0.9);text-shadow:0 1px 6px rgba(0,0,0,.55);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.slide-music i{color:#fbbf24;}
+.post-repost-by{margin:0;color:rgba(255,255,255,0.85);font-size:11.5px;text-shadow:0 1px 6px rgba(0,0,0,.5);}
+.post-repost-by i{color:#c084fc;}
+.post-repost-by a{color:#fff;}
 
-.post-actions{display:flex;gap:25px;margin-top:15px;padding-top:15px;border-top:1px solid var(--cc-border, #f1f5f9);align-items:center;flex-wrap:wrap;}
-.action-item{display:flex;align-items:center;gap:6px;cursor:pointer;transition:0.2s;color:var(--cc-muted, #64748b);font-size:14px;font-weight:600;}
-.action-item:hover{color:#ff6a00;}
-.action-item i{font-size:18px;}
-.action-item.liked{color:#ef4444;}
-.action-item.liked i{font-weight:900;}
+/* Right action rail */
+.slide-rail{position:absolute;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:7;display:flex;flex-direction:column;align-items:center;gap:17px;}
+.rail-avatar{position:relative;margin-bottom:4px;}
+.rail-avatar img{width:46px;height:46px;border-radius:50%;border:2px solid #fff;object-fit:cover;cursor:pointer;background:#2e1065;}
+.rail-follow{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);width:22px;height:22px;min-width:22px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;}
+.rail-follow.following{background:#22c55e;}
+.rail-btn{background:none;border:none;color:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+    font-family:'Poppins',sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.55);padding:0;transition:transform 0.15s;}
+.rail-btn:hover{transform:scale(1.08);}
+.rail-btn i{font-size:27px;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.45));}
+.rail-btn .rail-count{font-size:11.5px;font-weight:700;line-height:1;}
+.rail-btn em{font-style:normal;font-size:10px;font-weight:600;color:rgba(255,255,255,0.85);}
+.rail-btn.liked{color:#ff2d55;}
+.rail-btn.liked i{font-weight:900;}
+.slide-rail .action-item{flex-direction:column;gap:3px;padding:0;background:none;border:none;color:#fff;font-family:'Poppins',sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.55);transition:transform 0.15s;}
+.slide-rail .action-item:hover{transform:scale(1.08);color:#fff;}
+.slide-rail .action-item i{font-size:27px;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.45));}
+.slide-rail .action-item em{font-style:normal;font-size:10px;font-weight:600;color:rgba(255,255,255,0.85);}
+.action-item.liked{color:#ff2d55;}
+.rail-more-wrap{position:relative;}
+.rail-btn.rail-more i{font-size:22px;}
+.rail-menu{position:absolute;right:calc(100% + 10px);bottom:0;display:none;flex-direction:column;gap:2px;min-width:132px;
+    background:rgba(18,12,32,0.96);border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:8px;backdrop-filter:blur(10px);box-shadow:0 12px 32px rgba(0,0,0,0.4);}
+.rail-menu.open{display:flex;}
+.rail-menu .action-item{color:rgba(255,255,255,0.88);font-size:12.5px;padding:8px 10px;border-radius:9px;width:100%;}
+.rail-menu .action-item:hover{background:rgba(255,255,255,0.1);color:#fff;}
+.music-disc{width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,0.35);cursor:pointer;
+    background:radial-gradient(circle at 50% 50%,#4c1d95 0%,#17102b 62%);color:#fbbf24;font-size:14px;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 4px 14px rgba(0,0,0,0.45);animation:discSpin 6s linear infinite;}
+@keyframes discSpin{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion: reduce){.music-disc{animation:none;}}
 
-.follow-btn{background:linear-gradient(135deg,#ff6a00,#e55d00);color:white;border:none;padding:6px 16px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;transition:0.2s;display:flex;align-items:center;gap:4px;}
-.follow-btn:hover{transform:scale(1.05);box-shadow:0 4px 12px rgba(255,106,0,0.3);}
-.follow-btn.following{background:var(--cc-soft, #e2e8f0);color:var(--cc-muted, #64748b);}
-.follow-btn.following:hover{background:var(--cc-soft, #fee2e2);color:#ef4444;}
+/* Swipe hint */
+.swipe-hint{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:58;
+    display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.18);
+    color:#fff;font-size:12px;font-weight:600;padding:8px 16px;border-radius:999px;backdrop-filter:blur(8px);pointer-events:none;
+    animation:hintBob 1.8s ease-in-out infinite;}
+.swipe-hint.hidden{display:none;}
+@keyframes hintBob{0%,100%{margin-bottom:0;}50%{margin-bottom:8px;}}
+@media (prefers-reduced-motion: reduce){.swipe-hint{animation:none;}}
 
-.comments-section{margin-top:15px;padding-top:15px;border-top:1px solid var(--cc-border, #f1f5f9);display:none;}
-.comments-section.active{display:block;}
-.comments-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;}
-.comments-title{font-weight:600;color:var(--cc-ink, #1e2937);font-size:14px;}
-.close-comments{background:none;border:none;color:var(--cc-muted, #64748b);cursor:pointer;font-size:18px;padding:5px;transition:0.2s;}
+/* Feed foot / end card / new-posts pill / history toolbar */
+#feed > .feed-foot{min-height:100%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;}
+.feed-foot small{color:rgba(255,255,255,0.7);font-size:12.5px;}
+.load-more-btn{background:rgba(255,255,255,0.1);border:1.5px solid rgba(255,255,255,0.28);color:#fff;font-family:'Poppins',sans-serif;font-weight:600;font-size:14px;padding:12px 24px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:0.2s;backdrop-filter:blur(6px);}
+.load-more-btn:hover:not(:disabled){background:rgba(255,255,255,0.2);border-color:rgba(255,255,255,0.5);}
+.load-more-btn:disabled{cursor:default;opacity:0.7;}
+.new-posts-btn{position:fixed;top:calc(104px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:59;width:auto;
+    padding:10px 18px;border-radius:999px;border:1px solid rgba(255,255,255,0.25);background:linear-gradient(135deg,#a855f7,#7c3aed);color:#fff;font-family:'Poppins',sans-serif;font-weight:600;font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 10px 26px rgba(124,58,237,0.45);}
+#feed > .history-toolbar{margin:calc(78px + env(safe-area-inset-top)) 14px 0;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.16);
+    border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:10px;color:#fff;backdrop-filter:blur(8px);height:auto;min-height:0;scroll-snap-align:start;}
+.history-toolbar i{color:#fbbf24;font-size:18px;}
+.history-toolbar strong{color:#fff;font-size:13.5px;}
+.history-toolbar span{display:block;color:rgba(255,255,255,0.72);font-size:11.5px;margin-top:2px;}
+
+/* Skeleton + empty states */
+.feed-loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:rgba(255,255,255,0.75);}
+.feed-loading i{font-size:30px;color:#c084fc;}
+#feed > .skeleton{min-height:100%;scroll-snap-align:start;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:26px;}
+.skeleton .sk-line{height:12px;border-radius:8px;background:rgba(255,255,255,0.12);margin-bottom:10px;}
+.skeleton .sk-line.sk-title{width:42%;height:14px;}
+.skeleton .sk-line.sk-short{width:64%;}
+.skeleton .sk-media{height:38vh;border-radius:14px;background:rgba(255,255,255,0.1);margin-top:14px;}
+.skeleton .sk-line,.skeleton .sk-media{animation:skPulse 1.3s ease-in-out infinite;}
+@keyframes skPulse{0%,100%{opacity:0.55;}50%{opacity:1;}}
+.empty-slide i,.feed-error i{font-size:40px;color:rgba(255,255,255,0.55);}
+.empty-slide p,.feed-error p{color:rgba(255,255,255,0.78);font-weight:500;max-width:300px;}
+
+/* Creator suggestion grid (Discover → Creators) */
+#feed > .creator-grid{padding:calc(86px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom));align-content:start;}
+.creator-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;min-height:100%;overflow-y:auto;scrollbar-width:none;}
+.creator-card{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:16px 12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;backdrop-filter:blur(8px);}
+.creator-card img{width:58px;height:58px;border-radius:50%;object-fit:cover;cursor:pointer;}
+.creator-card .creator-name{font-weight:600;color:#fff;font-size:13px;cursor:pointer;}
+.creator-card .creator-stats{font-size:11px;color:rgba(255,255,255,0.65);}
+
+/* ==================== BOTTOM NAV ==================== */
+.shorts-nav{position:fixed;left:0;right:0;bottom:0;z-index:75;display:flex;align-items:center;justify-content:space-around;
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(10,7,20,0.94);border-top:1px solid rgba(255,255,255,0.08);backdrop-filter:blur(14px);}
+.shorts-nav .nav-item{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;
+    background:none;border:none;color:rgba(255,255,255,0.62);font-family:'Poppins',sans-serif;font-size:10px;font-weight:600;cursor:pointer;padding:4px 0;transition:color 0.2s;}
+.shorts-nav .nav-item i{font-size:19px;}
+.shorts-nav .nav-item:hover,.shorts-nav .nav-item.active{color:#fff;}
+.shorts-nav .nav-item.active i{color:#c084fc;}
+.shorts-nav .nav-item .badge{position:absolute;top:-2px;right:calc(50% - 22px);background:#ef4444;color:#fff;font-size:9px;min-width:15px;height:15px;padding:1px 4px;border-radius:999px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;}
+.nav-create{width:52px;height:38px;border-radius:13px;background:linear-gradient(135deg,#a855f7,#7c3aed);color:#fff;font-size:20px;
+    display:flex;align-items:center;justify-content:center;text-decoration:none;box-shadow:0 8px 22px rgba(124,58,237,0.5);transition:transform 0.2s;}
+.nav-create:hover{transform:scale(1.06);}
+.nav-profile img{width:24px;height:24px;border-radius:50%;object-fit:cover;border:1.5px solid rgba(255,255,255,0.5);background:#2e1065;}
+
+/* ==================== SEARCH / MENU OVERLAY ==================== */
+.search-overlay{position:fixed;inset:0;z-index:200;display:none;justify-content:flex-end;background:rgba(4,3,10,0.55);backdrop-filter:blur(4px);}
+.search-overlay.open{display:flex;}
+.search-panel{width:min(420px,100%);height:100%;background:#120d24;color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;overflow-y:auto;box-shadow:-20px 0 60px rgba(0,0,0,0.4);}
+.search-panel-head{display:flex;align-items:center;justify-content:space-between;}
+.search-panel-head strong{font-size:16px;}
+.search-panel .close-comments{color:rgba(255,255,255,0.75);}
+.account-row{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;}
+.account-row .verified-badge{background:#1DA1F2;color:white;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;}
+.search-bar{display:flex;align-items:center;background:rgba(255,255,255,0.1);border-radius:12px;padding:12px 16px;border:1.5px solid rgba(255,255,255,0.16);transition:0.3s;}
+.search-bar:focus-within{border-color:#c084fc;background:rgba(255,255,255,0.16);}
+.search-bar i{color:rgba(255,255,255,0.6);margin-right:12px;font-size:16px;}
+.search-bar input{border:none;background:transparent;outline:none;width:100%;font-size:14px;font-family:'Poppins',sans-serif;color:#fff;}
+.search-bar input::placeholder{color:rgba(255,255,255,0.5);}
+.category-filter{position:relative;}
+.category-filter-btn{width:100%;padding:12px 16px;background:rgba(255,255,255,0.1);border:1.5px solid rgba(255,255,255,0.16);border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;transition:0.3s;font-size:13.5px;color:rgba(255,255,255,0.85);font-family:'Poppins',sans-serif;}
+.category-filter-btn:hover,.category-filter-btn.active{border-color:#c084fc;}
+.category-filter-menu{position:absolute;top:100%;left:0;right:0;margin-top:8px;background:#1c1436;border:1.5px solid rgba(255,255,255,0.16);border-radius:12px;box-shadow:0 16px 44px rgba(0,0,0,0.45);max-height:300px;overflow-y:auto;z-index:100;display:none;}
+.category-filter-menu.show{display:block;}
+.category-filter-item{padding:11px 16px;cursor:pointer;transition:0.2s;font-size:13px;color:rgba(255,255,255,0.85);display:flex;align-items:center;gap:10px;}
+.category-filter-item:hover{background:rgba(255,255,255,0.08);color:#fff;}
+.category-filter-item.selected{background:rgba(168,85,247,0.28);color:#fff;font-weight:600;}
+.category-filter-item i{width:20px;text-align:center;}
+.data-saver-note{display:flex;align-items:center;gap:8px;font-size:11.5px;color:rgba(255,255,255,0.7);background:rgba(255,255,255,0.07);border:1px dashed rgba(255,255,255,0.22);border-radius:10px;padding:9px 12px;}
+.data-saver-note i{color:#4ade80;}
+
+/* Theme switch floats on this page (no sidebar): park it, out of the way. */
+body.shorts-page .cc-theme-floating{top:50%;bottom:auto;left:6px;transform:translateY(-50%) scale(0.72);transform-origin:left center;opacity:0.85;z-index:80;min-height:38px;padding:8px 10px;}
+
+/* ==================== SLIDE COMMENTS (bottom sheet per slide) ==================== */
+.comments-section{position:absolute;left:0;right:0;bottom:0;z-index:30;max-height:62%;display:none;flex-direction:column;gap:10px;
+    background:rgba(16,11,32,0.97);border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));backdrop-filter:blur(14px);box-shadow:0 -12px 40px rgba(0,0,0,0.45);}
+.comments-section.active{display:flex;}
+.comments-header{display:flex;justify-content:space-between;align-items:center;}
+.comments-title{font-weight:600;color:#fff;font-size:13.5px;}
+.close-comments{background:none;border:none;color:rgba(255,255,255,0.7);cursor:pointer;font-size:18px;padding:5px;transition:0.2s;}
 .close-comments:hover{color:#ef4444;}
-.comment-list{display:flex;flex-direction:column;gap:12px;max-height:400px;overflow-y:auto;padding-right:5px;}
-.comment-item{display:flex;gap:10px;padding:12px;background:var(--cc-surface, #f8fafc);border-radius:12px;transition:0.2s;}
-.comment-item:hover{background:var(--cc-soft, #f1f5f9);}
-.comment-item.replying-to{border-left:3px solid #ff6a00;background:var(--cc-soft, #fff7ed);}
+.comment-list{display:flex;flex-direction:column;gap:10px;max-height:38vh;overflow-y:auto;padding-right:4px;}
+.comment-item{display:flex;gap:10px;padding:9px 10px;background:rgba(255,255,255,0.07);border-radius:12px;transition:0.2s;}
+.comment-item:hover{background:rgba(255,255,255,0.11);}
+.comment-item.replying-to{border-left:3px solid #c084fc;background:rgba(168,85,247,0.16);}
 .comment-avatar{width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;}
 .comment-content{flex:1;min-width:0;}
-.comment-header{display:flex;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;}
-.comment-author{font-weight:600;color:var(--cc-ink, #1e2937);font-size:13px;cursor:pointer;}
-.comment-author:hover{color:#ff6a00;}
-.comment-time{font-size:11px;color:var(--cc-muted, #94a3b8);}
-.comment-text{color:var(--cc-muted, #475569);font-size:13px;line-height:1.5;word-wrap:break-word;}
-.comment-reply-to{font-size:12px;color:#ff6a00;margin-bottom:4px;display:flex;align-items:center;gap:4px;}
-.comment-actions{display:flex;gap:12px;margin-top:6px;}
-.comment-action{font-size:12px;color:var(--cc-muted, #64748b);cursor:pointer;transition:0.2s;display:flex;align-items:center;gap:4px;}
-.comment-action:hover{color:#ff6a00;}
-.comment-input-area{display:flex;flex-direction:column;gap:10px;margin-top:15px;padding-top:15px;border-top:1px solid var(--cc-border, #e2e8f0);}
-.reply-indicator{display:none;align-items:center;gap:8px;padding:8px 12px;background:var(--cc-soft, #fff7ed);border-radius:8px;font-size:12px;color:#ff6a00;}
+.comment-header{display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap;}
+.comment-author{font-weight:600;color:#fff;font-size:12.5px;cursor:pointer;}
+.comment-author:hover{color:#c084fc;}
+.comment-time{font-size:10.5px;color:rgba(255,255,255,0.55);}
+.comment-text{color:rgba(255,255,255,0.88);font-size:12.5px;line-height:1.5;word-wrap:break-word;}
+.comment-reply-to{font-size:11px;color:#c084fc;margin-bottom:3px;display:flex;align-items:center;gap:4px;}
+.comment-actions{display:flex;gap:12px;margin-top:5px;}
+.comment-action{font-size:11px;color:rgba(255,255,255,0.6);cursor:pointer;transition:0.2s;display:flex;align-items:center;gap:4px;}
+.comment-action:hover{color:#c084fc;}
+.comment-loading,.comment-empty{color:rgba(255,255,255,0.65);font-size:12.5px;text-align:center;padding:12px;}
+.comment-input-area{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);}
+.reply-indicator{display:none;align-items:center;gap:8px;padding:7px 11px;background:rgba(168,85,247,0.18);border-radius:8px;font-size:11px;color:#d8b4fe;}
 .reply-indicator.active{display:flex;}
 .reply-indicator span{flex:1;}
-.cancel-reply{background:none;border:none;color:var(--cc-muted, #64748b);cursor:pointer;font-size:14px;}
+.cancel-reply{background:none;border:none;color:rgba(255,255,255,0.6);cursor:pointer;font-size:13px;}
 .comment-input-wrapper{display:flex;gap:10px;align-items:flex-end;}
-.comment-input{flex:1;padding:12px 16px;border:2px solid var(--cc-border, #e2e8f0);border-radius:20px;outline:none;font-family:'Poppins',sans-serif;font-size:13px;resize:none;min-height:40px;max-height:120px;}
-.comment-input:focus{border-color:#ff6a00;}
-.comment-submit{background:#ff6a00;color:white;border:none;width:40px;height:40px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:0.2s;flex-shrink:0;}
-.comment-submit:hover{background:#e55d00;transform:scale(1.05);}
+.comment-input{flex:1;padding:11px 15px;border:1.5px solid rgba(255,255,255,0.18);border-radius:20px;outline:none;font-family:'Poppins',sans-serif;font-size:12.5px;resize:none;min-height:40px;max-height:110px;background:rgba(255,255,255,0.08);color:#fff;}
+.comment-input::placeholder{color:rgba(255,255,255,0.45);}
+.comment-input:focus{border-color:#c084fc;}
+.comment-submit{background:linear-gradient(135deg,#a855f7,#7c3aed);color:white;border:none;width:40px;height:40px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:0.2s;flex-shrink:0;}
+.comment-submit:hover{transform:scale(1.05);}
 
-
-.three-dot{position:absolute;top:10px;right:10px;cursor:pointer;font-size:20px;color:var(--cc-muted, #94a3b8);padding:5px;transition:0.2s;}
-.three-dot:hover{color:var(--cc-ink, #334155);}
-
-.priority-badge{position:absolute;top:-8px;left:-8px;background:linear-gradient(135deg,#ff6a00,#e55d00);color:white;padding:4px 10px;border-radius:20px;font-size:10px;font-weight:700;display:flex;align-items:center;gap:4px;box-shadow:0 4px 10px rgba(255,106,0,0.3);}
-.priority-badge i{font-size:10px;}
-
-/* Older posts that the ranker kept in the mix: say so, quietly. */
-.post-age-tag{margin-left:6px;background:var(--cc-soft, #f1f5f9);color:var(--cc-muted, #64748b);border-radius:20px;padding:1px 8px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;}
-
-.ad-container{margin-top:15px;padding:15px;background:var(--cc-surface, #f8fafc);border-radius:12px;border:1px solid var(--cc-border, #e2e8f0);cursor:pointer;transition:0.2s;}
-.ad-container:hover{background:var(--cc-soft, #f1f5f9);border-color:var(--cc-border, #cbd5e1);}
-.ad-tag{background:#ff6a00;color:white;font-size:10px;padding:3px 8px;border-radius:4px;font-weight:600;display:inline-block;margin-bottom:8px;}
-.ad-title{font-weight:600;color:var(--cc-ink, #1e2937);font-size:14px;margin-bottom:4px;}
-.ad-description{color:var(--cc-muted, #64748b);font-size:13px;line-height:1.5;}
-.ad-image{width:100%;max-height:300px;border-radius:8px;object-fit:cover;margin-top:10px;border:1px solid var(--cc-border, #e2e8f0);}
-.ad-container .video-shell,.ad-container .media-frame{margin-top:10px;}
+/* ==================== ADS ==================== */
+#feed > .ad-slide .slide-info{right:96px;}
+.ad-top-row{position:absolute;top:calc(92px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.ad-tag{background:rgba(255,255,255,0.92);color:#17102b;font-size:10.5px;padding:4px 10px;border-radius:8px;font-weight:700;display:inline-flex;align-items:center;gap:5px;letter-spacing:0.03em;}
+.ad-skip{display:inline-flex;align-items:center;gap:6px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.35);color:#fff;border-radius:999px;
+    padding:7px 14px;font-family:'Poppins',sans-serif;font-size:11.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px);transition:0.2s;}
+.ad-skip[data-ready="true"]{background:rgba(255,255,255,0.92);color:#17102b;border-color:transparent;}
+.ad-skip[data-ready="true"]:hover{transform:scale(1.05);}
+.ad-brand{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:700;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.55);}
+.ad-pill{background:rgba(251,191,36,0.92);color:#17102b;font-size:9.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;padding:2px 7px;border-radius:6px;}
+.ad-cta{display:inline-flex;align-items:center;gap:8px;margin-top:4px;background:#fbbf24;color:#17102b;border:none;border-radius:999px;
+    padding:12px 22px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:'Poppins',sans-serif;box-shadow:0 10px 26px rgba(251,191,36,0.4);transition:0.2s;}
+.ad-cta:hover{background:#f59e0b;transform:scale(1.03);}
+/* Compact sponsored card (attached to a post / fallback layout) */
+.ad-container{cursor:pointer;}
+.post .ad-container{margin-top:14px;padding:15px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.18);border-radius:14px;}
+.ad-title{font-weight:600;color:#fff;font-size:13.5px;margin:8px 0 3px;}
+.ad-description{color:rgba(255,255,255,0.8);font-size:12px;line-height:1.5;}
+.ad-container .video-shell,.ad-container .media-frame{margin-top:10px;border-radius:10px;}
 .ad-container .video-shell.ad-video{cursor:default;padding:0;background:#000;}
 .ad-container .video-shell.ad-video video{width:100%;height:100%;object-fit:contain;background:#000;}
-.ad-cta{display:inline-flex;align-items:center;gap:6px;margin-top:12px;background:#ff6a00;color:#fff;border:none;border-radius:20px;padding:8px 14px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:'Poppins',sans-serif;}
-.ad-cta:hover{background:#e55d00;}
 
-/* ====== DATA SAVER MEDIA (nothing downloads until it is on screen / tapped) ======
-   Images only load once they scroll near the viewport, and videos stay a poster
-   shell until the user taps play. That keeps the feed light on mobile data. */
-.media-frame{margin-top:12px;position:relative;width:100%;aspect-ratio:4/3;max-height:520px;border-radius:12px;overflow:hidden;background:var(--cc-soft, #f1f5f9);border:1px solid var(--cc-border, #f1f5f9);}
+/* ==================== SHARED: actions, badges, follow ==================== */
+.action-item{display:flex;align-items:center;gap:6px;cursor:pointer;transition:0.2s;color:rgba(255,255,255,0.82);font-size:13px;font-weight:600;}
+.action-item:hover{color:#fff;}
+.action-item i{font-size:16px;}
+.action-item.liked{color:#ff2d55;}
+.action-item.liked i{font-weight:900;}
+.follow-btn{background:linear-gradient(135deg,#a855f7,#7c3aed);color:white;border:none;padding:7px 18px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;transition:0.2s;display:inline-flex;align-items:center;gap:5px;}
+.follow-btn:hover{transform:scale(1.05);box-shadow:0 6px 16px rgba(124,58,237,0.45);}
+.follow-btn.following{background:rgba(255,255,255,0.16);color:#fff;}
+.verified-badge{background:#1DA1F2;color:white;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;}
+.verified-badge-post{background:#1DA1F2;color:white;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;margin-left:4px;vertical-align:middle;}
+.post-category{display:inline-block;background:linear-gradient(135deg,#ff6a00,#e55d00);color:white;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:600;}
+.post-age-tag{margin-left:6px;background:rgba(255,255,255,0.16);color:rgba(255,255,255,0.85);border-radius:20px;padding:1px 8px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;}
+
+/* ==================== DATA SAVER MEDIA ==================== */
+.media-frame{position:relative;width:100%;aspect-ratio:4/3;max-height:520px;border-radius:12px;overflow:hidden;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);}
 .media-frame img{display:block;width:100%;height:100%;object-fit:cover;cursor:zoom-in;opacity:0;transition:opacity 0.25s;}
 .media-frame img.loaded{opacity:1;}
-.media-frame.loading::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,rgba(148,163,184,0) 25%,rgba(148,163,184,0.22) 50%,rgba(148,163,184,0) 75%);background-size:220% 100%;animation:mediaShimmer 1.4s ease-in-out infinite;}
-.media-frame.media-failed{display:flex;align-items:center;justify-content:center;color:var(--cc-muted, #94a3b8);font-size:13px;}
+.media-frame.loading::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,rgba(255,255,255,0) 25%,rgba(255,255,255,0.12) 50%,rgba(255,255,255,0) 75%);background-size:220% 100%;animation:mediaShimmer 1.4s ease-in-out infinite;}
+.media-frame.media-failed{display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.6);font-size:13px;}
 @keyframes mediaShimmer{from{background-position:120% 0;}to{background-position:-120% 0;}}
-
-.video-shell{margin-top:12px;position:relative;width:100%;aspect-ratio:16/9;max-height:520px;border-radius:12px;overflow:hidden;border:1px solid var(--cc-border, #f1f5f9);background:radial-gradient(circle at 50% 40%,#2b2b30,#0b0b0d 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;text-align:center;padding:14px;}
-.video-shell .vs-play{width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#ff6a00,#e55d00);display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 12px 30px rgba(0,0,0,0.45);transition:transform 0.2s;}
+.video-shell{position:relative;width:100%;aspect-ratio:16/9;max-height:520px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);background:radial-gradient(circle at 50% 40%,#241b3a,#0b0a14 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;text-align:center;padding:14px;}
+.video-shell .vs-play{width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#a855f7,#7c3aed);display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 12px 30px rgba(0,0,0,0.45);transition:transform 0.2s;}
 .video-shell:hover .vs-play,.video-shell:focus-visible .vs-play{transform:scale(1.08);}
 .video-shell .vs-label{font-size:14px;font-weight:600;}
-.video-shell .vs-hint{font-size:11.5px;color:#cbd5e1;display:flex;align-items:center;gap:6px;}
+.video-shell .vs-hint{font-size:11.5px;color:rgba(255,255,255,0.72);display:flex;align-items:center;gap:6px;}
 .video-shell .vs-hint i{color:#4ade80;}
 .video-shell video{width:100%;height:100%;object-fit:contain;background:#000;display:block;}
 .video-shell.playing{cursor:default;padding:0;background:#000;}
 .video-shell.playing:hover .vs-play{transform:none;}
+.post-video{width:100%;height:100%;max-height:520px;cursor:pointer;background:#000;display:block;}
 
-/* Feed pagination + freshness */
-.feed-foot{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0 40px;}
-.load-more-btn{background:var(--cc-surface, #fff);border:2px solid var(--cc-border, #e2e8f0);color:var(--cc-ink, #1e2937);font-family:'Poppins',sans-serif;font-weight:600;font-size:14px;padding:12px 24px;border-radius:12px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:0.2s;}
-.load-more-btn:hover:not(:disabled){border-color:#ff6a00;color:#ff6a00;}
-.load-more-btn:disabled{cursor:default;opacity:0.7;}
-.feed-foot small{color:var(--cc-muted, #94a3b8);font-size:12px;}
-.new-posts-btn{width:100%;margin-bottom:6px;padding:12px 16px;border-radius:12px;border:1px dashed #ff6a00;background:rgba(255,106,0,0.08);color:#ff6a00;font-family:'Poppins',sans-serif;font-weight:600;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;}
-.new-posts-btn:hover{background:rgba(255,106,0,0.15);}
+/* ==================== FLOATING SUPPORT BUTTON ==================== */
+.cs-btn{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom));right:14px;background:linear-gradient(135deg,#10b981,#059669);color:white;border:none;width:48px;height:48px;border-radius:50%;font-size:19px;cursor:pointer;box-shadow:0 10px 25px rgba(16,185,129,0.35);transition:0.3s;z-index:80;display:flex;align-items:center;justify-content:center;}
+.cs-btn:hover{transform:scale(1.1);}
+.cs-btn.has-unread::after{content:'';position:absolute;top:4px;right:4px;width:11px;height:11px;background:#ef4444;border-radius:50%;border:2px solid white;}
 
-/* Skeleton cards while the first page loads */
-.skeleton{background:var(--cc-surface, #fff);border:1px solid var(--cc-border, #e2e8f0);border-radius:16px;padding:20px;box-shadow:0 4px 15px rgba(0,0,0,0.03);}
-.skeleton .sk-line{height:12px;border-radius:8px;background:var(--cc-soft, #f1f5f9);margin-bottom:10px;}
-.skeleton .sk-line.sk-title{width:42%;height:14px;}
-.skeleton .sk-line.sk-short{width:64%;}
-.skeleton .sk-media{height:170px;border-radius:12px;background:var(--cc-soft, #f1f5f9);margin-top:14px;}
-@media (prefers-reduced-motion: no-preference){
-.skeleton .sk-line,.skeleton .sk-media{animation:skPulse 1.3s ease-in-out infinite;}
-@keyframes skPulse{0%,100%{opacity:1;}50%{opacity:0.55;}}
-}
-
-.comment-loading,.comment-empty{padding:14px;text-align:center;color:var(--cc-muted, #94a3b8);font-size:13px;}
-.comment-loading i{margin-right:6px;color:#ff6a00;}
-
-/* ====== SAVE PROGRESS OVERLAY ====== */
-.sv-overlay{position:fixed;inset:0;z-index:2500;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.78);backdrop-filter:blur(8px);color:white;padding:24px;}
-.sv-overlay.active{display:flex;}
-.sv-card{width:min(340px,92vw);background:#161618;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:28px 24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.5);}
-.sv-spinner{width:64px;height:64px;border-radius:50%;background:rgba(255,106,0,0.15);color:#ff6a00;display:flex;align-items:center;justify-content:center;font-size:22px;margin:0 auto 16px;animation:svPulse 1.2s ease-in-out infinite;}
-@keyframes svPulse{0%,100%{opacity:0.6;transform:scale(0.95);}50%{opacity:1;transform:scale(1.05);}}
-.sv-title{font-size:17px;font-weight:700;margin-bottom:6px;}
-.sv-sub{font-size:13px;color:#a1a1aa;margin-bottom:16px;}
-.sv-bar{height:6px;border-radius:20px;background:rgba(255,255,255,0.12);overflow:hidden;margin-bottom:20px;}
-.sv-bar-fill{height:100%;width:35%;border-radius:20px;background:linear-gradient(90deg,#ff6a00,#ff8f3f);transition:width 0.4s ease;}
-.sv-cancel{background:rgba(239,68,68,0.8);color:#fff;border:none;border-radius:24px;padding:11px 22px;cursor:pointer;font-size:13px;font-family:'Poppins',sans-serif;transition:0.2s;}
-.sv-cancel:hover{background:rgba(239,68,68,1);}
-
-.create-btn{position:fixed;bottom:30px;right:30px;background:#ff6a00;color:white;border:none;width:60px;height:60px;border-radius:50%;font-size:24px;cursor:pointer;box-shadow:0 10px 25px rgba(255,106,0,0.3);transition:0.3s;z-index:99;display:flex;align-items:center;justify-content:center;}
-.create-btn:hover{transform:scale(1.1);background:#e55d00;}
-
-.cs-btn{position:fixed;bottom:100px;right:30px;background:linear-gradient(135deg,#10b981,#059669);color:white;border:none;width:60px;height:60px;border-radius:50%;font-size:24px;cursor:pointer;box-shadow:0 10px 25px rgba(16,185,129,0.3);transition:0.3s;z-index:99;display:flex;align-items:center;justify-content:center;}
-.cs-btn:hover{transform:scale(1.1);background:#059669;}
-.cs-btn.has-unread::after{content:'';position:absolute;top:5px;right:5px;width:12px;height:12px;background:#ef4444;border-radius:50%;border:2px solid var(--cc-border, white);}
-
-/* Mobile Fixed CS Overlay */
+/* ==================== SUPPORT CHAT OVERLAY ==================== */
 .cs-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:3000;backdrop-filter:blur(4px);padding:20px;}
 .cs-overlay.active{display:flex;}
 .cs-chat-container{width:100%;max-width:450px;height:80vh;max-height:600px;background:var(--cc-surface, white);border-radius:20px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.3);}
@@ -302,6 +348,18 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 .cs-image-preview img{height:60px;border-radius:8px;}
 .cs-image-preview button{background:#ef4444;color:white;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;}
 
+/* ==================== SAVE PROGRESS OVERLAY ==================== */
+.sv-overlay{position:fixed;inset:0;background:rgba(15,23,42,0.75);display:none;align-items:center;justify-content:center;z-index:4000;backdrop-filter:blur(4px);}
+.sv-overlay.active{display:flex;}
+.sv-card{background:var(--cc-surface, white);border-radius:18px;padding:28px;width:min(360px,92%);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.3);}
+.sv-spinner{font-size:30px;color:#ff6a00;margin-bottom:10px;}
+.sv-title{font-weight:700;font-size:16px;margin-bottom:8px;color:var(--cc-ink, #1e2937);}
+.sv-sub{font-size:13px;color:var(--cc-muted, #9aa3af);line-height:1.5;margin-bottom:14px;min-height:18px;}
+.sv-bar{height:6px;background:var(--cc-soft, #eee);border-radius:4px;overflow:hidden;margin-bottom:16px;}
+.sv-bar-fill{height:100%;width:0;background:linear-gradient(90deg,#ff6a00,#e55d00);border-radius:4px;transition:width 0.3s;}
+.sv-cancel{background:none;border:1.5px solid var(--cc-border, #ccc);color:var(--cc-ink, #333);border-radius:9px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;}
+
+/* ==================== TIP MODAL ==================== */
 .tip-modal{position:fixed;inset:0;background:rgba(15,23,42,0.7);display:none;align-items:center;justify-content:center;z-index:2000;backdrop-filter:blur(4px);}
 .tip-content{background:var(--cc-surface, white);padding:30px;border-radius:20px;width:90%;max-width:400px;text-align:center;}
 .tip-content h3{color:var(--cc-ink, #1e2937);margin-bottom:15px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:20px;}
@@ -319,14 +377,33 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 .cancel-tip{margin-top:12px;color:var(--cc-muted, #64748b);cursor:pointer;font-size:14px;font-weight:600;}
 .cancel-tip:hover{color:var(--cc-ink, #1e2937);}
 
+/* ==================== REPORT MODAL ==================== */
+.report-modal{position:fixed;inset:0;background:rgba(15,23,42,0.7);display:none;align-items:center;justify-content:center;z-index:4000;backdrop-filter:blur(4px);padding:18px;}
+.report-modal.active{display:flex;}
+.report-card{width:min(440px,100%);background:var(--cc-surface, #fff);border:1px solid var(--cc-border, #e2e8f0);border-radius:18px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,0.24);}
+.report-card h3{display:flex;align-items:center;gap:9px;color:var(--cc-ink, #1e2937);font-size:18px;margin-bottom:6px;}
+.report-card h3 i{color:#ef4444;}
+.report-card p{font-size:12px;color:var(--cc-muted, #64748b);line-height:1.5;margin-bottom:17px;}
+.report-card label{display:block;font-size:13px;font-weight:600;color:var(--cc-ink, #334155);margin:12px 0 6px;}
+.report-card select,.report-card textarea{width:100%;border:1.5px solid var(--cc-border, #cbd5e1);border-radius:10px;padding:11px 12px;font:inherit;font-size:13px;color:var(--cc-ink, #1e2937);background:var(--cc-surface, #fff);outline:none;}
+.report-card select:focus,.report-card textarea:focus{border-color:#ff6a00;box-shadow:0 0 0 3px rgba(255,106,0,0.1);}
+.report-card textarea{min-height:88px;resize:vertical;}
+.report-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;}
+.report-actions button{border:none;border-radius:9px;padding:10px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+.report-cancel{background:var(--cc-soft, #f1f5f9);color:var(--cc-ink, #334155);}
+.report-submit{background:#ef4444;color:#fff;}
+.report-submit:disabled{opacity:.6;cursor:wait;}
+
+/* ==================== MEDIA MODAL ==================== */
 .media-modal{position:fixed;inset:0;background:rgba(0,0,0,0.95);display:none;align-items:center;justify-content:center;z-index:3000;cursor:zoom-out;backdrop-filter:blur(5px);}
 .media-modal img{max-width:95%;max-height:95vh;border-radius:12px;}
 .close-modal{position:absolute;top:20px;right:25px;color:white;font-size:35px;cursor:pointer;text-shadow:0 2px 10px rgba(0,0,0,0.5);}
 
-.notification-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.35);display:none;z-index:1000;align-items:flex-start;justify-content:flex-end;padding:70px 20px 20px;}
-.notification-panel-wrap{width:350px;background:var(--cc-surface, white);border-radius:16px;box-shadow:0 15px 40px rgba(0,0,0,0.15);overflow:hidden;max-height:80vh;border:1px solid var(--cc-border, #e2e8f0);}
+/* ==================== NOTIFICATIONS (Inbox) ==================== */
+.notification-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.35);display:none;z-index:1000;align-items:flex-end;justify-content:center;padding:20px;}
+.notification-panel-wrap{width:min(440px,100%);max-height:72vh;background:var(--cc-surface, white);border-radius:18px 18px 14px 14px;box-shadow:0 15px 40px rgba(0,0,0,0.25);overflow:hidden;border:1px solid var(--cc-border, #e2e8f0);display:flex;flex-direction:column;}
 .notification-header{padding:15px 20px;border-bottom:1px solid var(--cc-border, #e2e8f0);display:flex;justify-content:space-between;align-items:center;font-weight:700;background:var(--cc-surface, #f8fafc);color:var(--cc-ink, #1e2937);}
-.notification-panel{max-height:400px;overflow-y:auto;}
+.notification-panel{overflow-y:auto;}
 .notification-item{padding:15px 20px;border-bottom:1px solid var(--cc-border, #f1f5f9);cursor:pointer;transition:0.2s;display:flex;gap:12px;align-items:flex-start;}
 .notification-item:hover{background:var(--cc-surface, #f8fafc);}
 .notification-item.unread{background:var(--cc-soft, #fff7ed);border-left:3px solid #ff6a00;}
@@ -336,156 +413,144 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 .empty-notif{padding:40px 20px;text-align:center;color:var(--cc-muted, #94a3b8);}
 .empty-notif i{font-size:40px;margin-bottom:10px;opacity:0.5;}
 
-.menu-btn{display:none;font-size:22px;cursor:pointer;color:var(--cc-ink, #1e2937);}
-
-.toast{position:fixed;bottom:20px;right:20px;padding:12px 20px;border-radius:8px;background:#22c55e;color:white;font-size:14px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 12px rgba(0,0,0,0.15);z-index:9999;animation:slideIn 0.3s ease;}
+/* ==================== TOASTS ==================== */
+.toast{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:12px 20px;border-radius:999px;background:#22c55e;color:white;font-size:13.5px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,0.28);z-index:9999;animation:toastIn 0.3s ease;}
 .toast.info{background:#3b82f6;}
 .toast.error{background:#ef4444;}
-@keyframes slideIn{from{transform:translateX(100%);opacity:0;}to{transform:translateX(0);opacity:1;}}
+@keyframes toastIn{from{transform:translate(-50%,16px);opacity:0;}to{transform:translate(-50%,0);opacity:1;}}
 
-/* Loading State */
-.feed-loading{text-align:center; padding:40px; color:var(--cc-muted, #888);}
-.feed-loading i{font-size:30px; color:#ff6a00; margin-bottom:10px;}
+/* Rail + follow sizing must win over the shared action styles */
+.slide-rail .rail-btn,.slide-rail .action-item{flex-direction:column;gap:3px;font-size:11px;}
+.slide-rail .rail-btn i,.slide-rail .action-item i{font-size:27px;}
+.slide-rail .rail-btn .rail-count{font-size:11.5px;}
+.slide-rail .rail-btn em,.slide-rail .action-item em{font-style:normal;font-size:10px;font-weight:600;color:rgba(255,255,255,0.85);}
+.slide-rail .rail-more i{font-size:22px;}
+.rail-avatar .rail-follow{width:22px;height:22px;min-width:22px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;}
 
-/* Video Player Styles (a real <video> is created only after the tap) */
-.post-video{width:100%;height:100%;max-height:520px;cursor:pointer;background:#000;display:block;}
-
-@media(max-width:900px){
-.sidebar{transform:translateX(-100%);}
-.sidebar.active{transform:translateX(0);}
-.sidebar-close{display:flex;}
-.main{margin-left:0;padding:15px;max-width:100%;width:100%;}
-.menu-btn{display:block;}
-.notification-overlay{right:10px;left:10px;width:auto;padding:70px 10px 10px;}
-.notification-panel-wrap{width:100%;}
-.tip-options{grid-template-columns:repeat(2,1fr);}
-.cs-btn{bottom:90px;right:20px;width:50px;height:50px;font-size:20px;}
-.create-btn{bottom:20px;right:20px;width:50px;height:50px;font-size:20px;}
-
-/* Mobile CS Overlay Fixes */
+@media(max-width:520px){
+.shorts-tabs{gap:12px;}
+.shorts-tabs .feed-tab{font-size:13.5px;}
+.shorts-logo span{display:none;}
+.slide-info{right:88px;}
 .cs-overlay{padding:10px;align-items:flex-end;}
 .cs-chat-container{height:85vh;max-height:none;border-radius:20px 20px 0 0;width:100%;max-width:100%;}
 .cs-header{padding:15px;}
-.cs-avatar{width:40px;height:40px;}
 .cs-messages{padding:15px;}
 .cs-input-area{padding:12px 15px;}
-.cs-input-wrapper{gap:8px;}
 .cs-send-btn,.cs-attach-btn{width:40px;height:40px;font-size:16px;}
 .cs-input{padding:10px 14px;}
-
-/* Mobile Search Filter */
-.search-filter-row{flex-direction:column;}
-.search-bar{width:100%;}
-.category-filter{width:100%;min-width:auto;}
+.tip-options{grid-template-columns:repeat(2,1fr);}
+.notification-overlay{padding:12px;}
 }
 </style>
 <link rel="stylesheet" href="assets/theme.css">
 </head>
-<body>
-<!-- SIDEBAR -->
-<div class="sidebar" id="sidebar">
-    <button class="sidebar-close" onclick="toggleMenu()">
-        <i class="fas fa-times"></i>
-    </button>
-    <div class="logo">
-        <img src="https://res.cloudinary.com/dq7fpxfbc/image/upload/v1772726030/logo2_drw2fc.jpg" alt="CashClique logo"> CashClique
-    </div>
-    <nav class="side-nav">
-        <span class="side-label">Browse</span>
-        <a href="dashboard.html" class="nav-active" data-feed-mode="all"><i class="fas fa-home"></i> Dashboard</a>
-        <a href="dashboard.html?feed=discover" data-feed-mode="discover"><i class="fas fa-compass"></i> Discover</a>
-        <a href="dashboard.html?feed=videos" data-feed-mode="videos"><i class="fas fa-play-circle"></i> Videos <span class="nav-count" id="video-count" style="display:none;">0</span></a>
-        <a href="dashboard.html?feed=following" data-feed-mode="following"><i class="fas fa-user-group"></i> Following</a>
-        <a href="dashboard.html?feed=history" data-feed-mode="history"><i class="fas fa-clock-rotate-left"></i> Watch History</a>
-        <span class="side-label">Earn</span>
-        <a href="my-content.html"><i class="fas fa-file-alt"></i> My Content</a>
-        <a href="earnings.html"><i class="fas fa-wallet"></i> Wallet</a>
-        <a href="opportunities.html"><i class="fas fa-fire"></i> Opportunities</a>
-        <a href="boost.html"><i class="fas fa-rocket"></i> Boost Profile</a>
-        <span class="side-label">Account</span>
-        <a href="post.html"><i class="fas fa-plus-circle"></i> Create Post</a>
-        <a href="profile.html"><i class="fas fa-user"></i> Profile</a>
-        <a href="settings.html"><i class="fas fa-cog"></i> Settings</a>
+
+<body class="shorts-page">
+
+<!-- ==================== TOP BAR (logo · tabs · search & create) ==================== -->
+<header class="shorts-topbar">
+    <a class="shorts-logo" href="index.html" title="CashClique">
+        <img src="https://res.cloudinary.com/dq7fpxfbc/image/upload/v1772726030/logo2_drw2fc.jpg" alt="CashClique logo">
+        <span>CashClique</span>
+    </a>
+    <nav class="shorts-tabs" aria-label="Feed tabs">
+        <button class="feed-tab" data-tab="following">Following</button>
+        <button class="feed-tab active" data-tab="all">For You</button>
+        <button class="feed-tab" data-tab="discover">Trending</button>
+        <button class="feed-tab" data-tab="nearby">Nearby</button>
     </nav>
-    <div class="side-foot">
-        <a href="#" id="logout"><i class="fas fa-sign-out-alt"></i> Logout</a>
+    <div class="shorts-top-actions">
+        <button class="top-icon-btn" id="search-open-btn" onclick="openSearch()" aria-label="Search & menu">
+            <i class="fas fa-search"></i>
+        </button>
+        <button class="top-icon-btn" onclick="window.location.href='post.html'" aria-label="Create a short video">
+            <i class="fas fa-clapperboard"></i>
+            <span class="top-dot"></span>
+        </button>
+    </div>
+</header>
+<div class="slide-counter" id="slide-counter">1 / 1</div>
+
+<!-- ==================== MODE BAR (discover pills + quick feeds) ==================== -->
+<div class="mode-bar">
+    <div class="discover-pills" id="discover-pills">
+        <button class="discover-pill active" data-discover="trending"><i class="fas fa-fire"></i> Trending</button>
+        <button class="discover-pill" data-discover="recommended"><i class="fas fa-star"></i> Recommended</button>
+        <button class="discover-pill" data-discover="explore"><i class="fas fa-binoculars"></i> Explore</button>
+        <button class="discover-pill" data-discover="creators"><i class="fas fa-user-plus"></i> Creators</button>
+    </div>
+    <p class="discover-note" id="discover-note">Ranked for you — not just the newest posts.</p>
+    <div class="quick-feeds">
+        <button class="feed-tab quick-chip" data-tab="videos"><i class="fas fa-play-circle"></i> Videos <span class="nav-count" id="video-count" style="display:none;">0</span></button>
+        <button class="feed-tab quick-chip" data-tab="history"><i class="fas fa-clock-rotate-left"></i> History</button>
     </div>
 </div>
 
-<!-- MAIN -->
-<div class="main">
-    <div class="header">
-        <div class="menu-btn" onclick="toggleMenu()"><i class="fas fa-bars"></i></div>
-        <div style="flex:1;"></div>
-        <div class="header-right">
-            <div class="notification-bell" id="notification-bell">
-                <i class="fas fa-bell"></i>
-                <span class="badge" id="notif-count">0</span>
-            </div>
-            <div class="user" onclick="window.location.href='profile.html'">
-                <img id="user-avatar" src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2296%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2248%22%20fill%3D%22%23ff6a00%22%2F%3E%3C%2Fsvg%3E" alt="Your avatar">
-                <div class="user-info">
-                    <span id="username" style="font-weight:600;font-size:14px;">Loading...</span>
-                    <span id="user-verified-badge" class="verified-badge" style="display:none;"><i class="fas fa-check"></i></span>
-                </div>
-            </div>
-        </div>
+<!-- ==================== SHORTS FEED (one full-screen slide per post) ==================== -->
+<main class="shorts-feed" id="feed">
+    <div class="feed-loading">
+        <i class="fas fa-spinner fa-spin"></i>
+        <p>Loading your feed...</p>
     </div>
+</main>
 
-    <div class="controls-section">
-        <div class="search-filter-row">
-            <div class="search-bar">
-                <i class="fas fa-search"></i>
-                <input type="text" id="search-input" placeholder="Search for posts or users...">
-            </div>
-            <div class="category-filter">
-                <button class="category-filter-btn" id="category-filter-btn" onclick="toggleCategoryFilter()">
-                    <span id="selected-category-text"><i class="fas fa-filter"></i> All Categories</span>
-                    <i class="fas fa-chevron-down"></i>
-                </button>
-                <div class="category-filter-menu" id="category-filter-menu">
-                    <div class="category-filter-item selected" data-category="" onclick="selectCategory('')">
-                        <i class="fas fa-border-all"></i> All Categories
-                    </div>
-                    <!-- Categories populated by JS -->
+<div class="swipe-hint" id="swipe-hint"><i class="fas fa-chevron-up"></i> Swipe up for next video</div>
+
+<!-- ==================== BOTTOM NAV (Home · Discover · Create · Inbox · Profile) ==================== -->
+<nav class="shorts-nav" aria-label="Main navigation">
+    <a class="nav-item active" href="dashboard.html"><i class="fas fa-home"></i><span>Home</span></a>
+    <a class="nav-item" href="dashboard.html?feed=discover"><i class="fas fa-compass"></i><span>Discover</span></a>
+    <a class="nav-create" href="post.html" aria-label="Create"><i class="fas fa-plus"></i></a>
+    <button class="nav-item" id="notification-bell" type="button">
+        <i class="fas fa-bell"></i>
+        <span class="badge" id="notif-count">0</span>
+        <span>Inbox</span>
+    </button>
+    <a class="nav-item nav-profile" href="profile.html">
+        <img id="user-avatar" src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2296%22%20viewBox%3D%220%200%2096%2096%22%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2248%22%20fill%3D%22%23ff6a00%22%2F%3E%3C%2Fsvg%3E" alt="Your avatar">
+        <span>Profile</span>
+    </a>
+</nav>
+
+<!-- ==================== SEARCH & MENU OVERLAY ==================== -->
+<div class="search-overlay" id="search-overlay" onclick="if(event.target===this) closeSearch()">
+    <div class="search-panel">
+        <div class="search-panel-head">
+            <strong>Search &amp; menu</strong>
+            <button class="close-comments" onclick="closeSearch()" aria-label="Close"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="account-row">
+            <span>Signed in as</span>
+            <strong id="username">Loading...</strong>
+            <span id="user-verified-badge" class="verified-badge" style="display:none;"><i class="fas fa-check"></i></span>
+        </div>
+        <div class="search-bar">
+            <i class="fas fa-search"></i>
+            <input type="text" id="search-input" placeholder="Search for posts or users...">
+        </div>
+        <div class="category-filter">
+            <button class="category-filter-btn" id="category-filter-btn" onclick="toggleCategoryFilter()">
+                <span id="selected-category-text"><i class="fas fa-filter"></i> All Categories</span>
+                <i class="fas fa-chevron-down"></i>
+            </button>
+            <div class="category-filter-menu" id="category-filter-menu">
+                <div class="category-filter-item selected" data-category="" onclick="selectCategory('')">
+                    <i class="fas fa-border-all"></i> All Categories
                 </div>
+                <!-- Categories populated by JS -->
             </div>
         </div>
-        <div class="feed-tabs">
-            <button class="feed-tab active" data-tab="all">For You</button>
-            <button class="feed-tab" data-tab="following">Following</button>
-            <button class="feed-tab" data-tab="videos"><i class="fas fa-play-circle"></i> Videos</button>
-            <button class="feed-tab" data-tab="history"><i class="fas fa-clock-rotate-left"></i> History</button>
-            <button class="feed-tab" data-tab="discover"><i class="fas fa-compass"></i> Discover</button>
-        </div>
-        <div class="discover-pills" id="discover-pills">
-            <button class="discover-pill active" data-discover="trending"><i class="fas fa-fire"></i> Trending</button>
-            <button class="discover-pill" data-discover="recommended"><i class="fas fa-star"></i> Recommended</button>
-            <button class="discover-pill" data-discover="explore"><i class="fas fa-binoculars"></i> Explore</button>
-            <button class="discover-pill" data-discover="creators"><i class="fas fa-user-plus"></i> Creators</button>
-        </div>
-        <p class="discover-note" id="discover-note">Ranked for you — not just the newest posts.</p>
         <div class="data-saver-note">
             <i class="fas fa-bolt"></i>
             <span>Data saver: photos load as you scroll, videos only when you tap play.</span>
         </div>
     </div>
-
-    <div class="feed" id="feed">
-        <div class="feed-loading">
-            <i class="fas fa-spinner fa-spin"></i>
-            <p>Loading your feed...</p>
-        </div>
-    </div>
 </div>
 
-<!-- Floating Buttons -->
+<!-- Support chat launcher -->
 <button class="cs-btn" id="cs-btn" onclick="openCSChat()">
     <i class="fas fa-headset"></i>
-</button>
-
-<button class="create-btn" onclick="window.location.href='post.html'">
-    <i class="fas fa-plus"></i>
 </button>
 
 <div class="cs-overlay" id="cs-overlay">
@@ -616,6 +681,7 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
         <div class="notification-panel" id="notification-panel"></div>
     </div>
 </div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
@@ -788,6 +854,7 @@ const commentSubs = new Map();
 const commentCounts = new Map();
 const viewTimers = {};
 const viewObservers = new Map();
+let slideObserver = null;
 
 // One salt per browser session: the ranking reshuffles between visits but stays
 // stable while the user scrolls, so paging never jumps around.
@@ -845,7 +912,7 @@ function resolveInitialTab() {
     const fromUrl = new URLSearchParams(window.location.search).get("feed");
     const stored = localStorage.getItem("cashclique_feed_tab");
     const tab = fromUrl || stored || "all";
-    return ["all", "following", "videos", "discover", "history"].includes(tab) ? tab : "all";
+    return ["all", "following", "videos", "discover", "history", "nearby"].includes(tab) ? tab : "all";
 }
 
 function resolveInitialDiscoverMode() {
@@ -965,9 +1032,13 @@ window.selectCategory = function(category) {
 // Close category filter when clicking outside
 document.addEventListener('click', (e) => {
     const filter = document.querySelector('.category-filter');
-    if (!filter.contains(e.target)) {
+    if (filter && !filter.contains(e.target)) {
         document.getElementById('category-filter-btn').classList.remove('active');
         document.getElementById('category-filter-menu').classList.remove('show');
+    }
+    // Any tap away from a slide's overflow menu closes it again.
+    if (!e.target.closest || !e.target.closest(".rail-more-wrap")) {
+        document.querySelectorAll(".rail-menu.open").forEach(menu => menu.classList.remove("open"));
     }
 });
 
@@ -1394,6 +1465,7 @@ function resetObservers() {
     if (mediaObserver) { mediaObserver.disconnect(); mediaObserver = null; }
     if (viewObserver) { viewObserver.disconnect(); viewObserver = null; }
     if (adVideoObserver) { adVideoObserver.disconnect(); adVideoObserver = null; }
+    if (slideObserver) { slideObserver.disconnect(); slideObserver = null; }
 }
 
 function observeAdVideos() {
@@ -1728,6 +1800,7 @@ async function refreshNewPosts() {
     rewindComments();
     await loadFeed();
     loadThrowbacks(THROWBACK_SIZE, false);
+    feed.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1773,23 +1846,94 @@ async function loadAds() {
     }
 }
 
-function distributeAdsForCreator(posts, ads) {
-    const adsWithPosts = [];
-    const numAds = ads.length;
-    const numPosts = posts.length;
-    if (numPosts === 0 || numAds === 0) return adsWithPosts;
-    posts.sort((a, b) => timeValue(b) - timeValue(a));
-    const postsPerAd = Math.floor(numPosts / numAds);
-    const remainder = numPosts % numAds;
-    let postIndex = 0;
-    for (let i = 0; i < numAds; i++) {
-        const postsForThisAd = postsPerAd + (i < remainder ? 1 : 0);
-        for (let j = 0; j < postsForThisAd && postIndex < numPosts; j++) {
-            adsWithPosts.push({ postId: posts[postIndex].id, ad: ads[i] });
-            postIndex++;
-        }
+// ==================== SPONSORED SLIDES ====================
+// Ads are sampled from the approved pool and dropped into the feed as their
+// own full-screen slides after every 3 shorts. The sample order is shuffled
+// once per session, so a re-render keeps the same spots while the creative
+// shown in each slot stays random between visits.
+let adSlotIndex = 0;
+
+function buildAdQueue() {
+    if (!approvedApplications.length) return [];
+    const ads = approvedApplications.slice();
+    let seed = 0;
+    const salt = feedSalt();
+    for (let i = 0; i < salt.length; i++) seed = (seed * 31 + salt.charCodeAt(i)) >>> 0;
+    for (let i = ads.length - 1; i > 0; i--) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        const j = seed % (i + 1);
+        const swap = ads[i]; ads[i] = ads[j]; ads[j] = swap;
     }
-    return adsWithPosts;
+    return ads;
+}
+
+function adSlideHTML(ad) {
+    if (!ad) return "";
+    const videoUrl = ad.videoUrl && String(ad.videoUrl).trim();
+    const creative = adCreativeHTML(ad) || lazyImageFrameHTML(ad.flyer, "16/9");
+    const advertiserName = escapeHtml(ad.advertiserName || "Advertiser");
+    return `
+        <div class="ad-slide" data-ad-slide="1">
+            <div class="ad-container" data-ad-id="${escapeAttr(ad.id)}" data-target-url="${escapeAttr(ad.targetUrl || '')}" data-viewed="false">
+                <div class="slide-media">${creative}</div>
+                <div class="slide-shade"></div>
+                <div class="ad-top-row">
+                    <span class="ad-tag"><i class="fas fa-bullhorn"></i> Sponsored</span>
+                    <button type="button" class="ad-skip" data-skip="5" data-ready="false" data-timer-started="0">
+                        <i class="fas fa-forward"></i> Skip Ad &#9193; 5s
+                    </button>
+                </div>
+                <div class="slide-info">
+                    <div class="slide-author">
+                        <span class="ad-brand">@${advertiserName}</span>
+                        <span class="ad-pill">Ad</span>
+                    </div>
+                    <div class="slide-caption">${escapeHtml(ad.description || ad.title || "")}</div>
+                    <div class="slide-music"><i class="fas fa-music"></i> Advertisement &ndash; ${advertiserName}</div>
+                    ${ad.targetUrl ? `<button type="button" class="ad-cta" data-ad-visit="1">Join Now <i class="fas fa-arrow-right"></i></button>` : ''}
+                </div>
+            </div>
+        </div>`;
+}
+
+function startAdSkips() {
+    feed.querySelectorAll(".ad-skip[data-timer-started='0']").forEach(btn => {
+        btn.dataset.timerStarted = "1";
+        let left = parseInt(btn.dataset.skip, 10) || 5;
+        const tick = () => {
+            left -= 1;
+            if (left <= 0) {
+                btn.dataset.ready = "true";
+                btn.innerHTML = `<i class="fas fa-forward"></i> Skip Ad`;
+            } else {
+                btn.innerHTML = `<i class="fas fa-forward"></i> Skip Ad &#9193; ${left}s`;
+                btn.dataset.timer = setTimeout(tick, 1000);
+            }
+        };
+        btn.dataset.timer = setTimeout(tick, 1000);
+    });
+}
+
+function updateSlideCounter(index, total) {
+    const counter = document.getElementById("slide-counter");
+    if (counter && total > 0) counter.textContent = `${index} / ${total}`;
+}
+
+function observeSlides() {
+    const slides = feed.querySelectorAll(".post[data-post-id], .ad-slide");
+    updateSlideCounter(1, slides.length);
+    if (slides.length === 0) return;
+    if (!("IntersectionObserver" in window)) return;
+    if (slideObserver) slideObserver.disconnect();
+    slideObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const all = Array.from(feed.querySelectorAll(".post[data-post-id], .ad-slide"));
+            const index = all.indexOf(entry.target) + 1;
+            if (index > 0) updateSlideCounter(index, all.length);
+        });
+    }, { root: feed, threshold: 0.6 });
+    slides.forEach(slide => slideObserver.observe(slide));
 }
 
 function filteredPosts() {
@@ -1812,8 +1956,8 @@ function filteredPosts() {
         );
     }
     if (currentFeedTab === "history") return posts;
-    if (currentFeedTab === "following") {
-        // Updates from people you follow stay chronological.
+    if (currentFeedTab === "following" || currentFeedTab === "nearby") {
+        // Updates from people you follow — and "Nearby" shorts — stay chronological.
         return posts.sort((a, b) => timeValue(b) - timeValue(a));
     }
     if (currentFeedTab === "discover") {
@@ -1825,37 +1969,11 @@ function filteredPosts() {
     return orderForFeed(posts, rankingOptions());
 }
 
-function adForPostMap(posts) {
-    const adsByCreator = {};
-    approvedApplications.forEach(app => {
-        if (!app.creatorId) return;
-        if (!adsByCreator[app.creatorId]) adsByCreator[app.creatorId] = [];
-        adsByCreator[app.creatorId].push(app);
-    });
-    const postsByUser = {};
-    posts.forEach(post => {
-        if (post.postType === "repost" || post.allowAds === false) return; // No ads on a repost or an opted-out post
-        if (!postsByUser[post.userId]) postsByUser[post.userId] = [];
-        postsByUser[post.userId].push(post);
-    });
-    const adToPostMap = new Map();
-    Object.keys(adsByCreator).forEach(creatorId => {
-        const creatorAds = adsByCreator[creatorId];
-        const creatorPosts = postsByUser[creatorId] || [];
-        if (creatorPosts.length && creatorAds.length) {
-            distributeAdsForCreator(creatorPosts, creatorAds).forEach(({ postId, ad }) => {
-                if (!adToPostMap.has(postId)) adToPostMap.set(postId, ad);
-            });
-        }
-    });
-    return adToPostMap;
-}
-
 function emptyFeedHTML(message) {
     return `
-        <div class="post" style="text-align:center;padding:40px 20px;">
-            <i class="fas fa-folder-open" style="font-size:40px;color:#cbd5e1;margin-bottom:15px;"></i>
-            <p style="color:#64748b;font-weight:500;">${message}</p>
+        <div class="post empty-slide">
+            <i class="fas fa-folder-open"></i>
+            <p>${message}</p>
         </div>`;
 }
 
@@ -1881,6 +1999,7 @@ function feedFootHTML() {
 function renderFeed(options = {}) {
     if (!feedLoaded) return;
     const scrollY = window.scrollY;
+    const feedScrollY = feed.scrollTop;
     rewindComments();
     resetObservers();
 
@@ -1905,7 +2024,9 @@ function renderFeed(options = {}) {
                     ? "You aren't following anyone who has posted yet."
                     : currentFeedTab === "videos"
                         ? "No videos here yet — check back soon."
-                        : currentFeedTab === "history"
+                        : currentFeedTab === "nearby"
+                            ? "No videos around you yet — check back soon."
+                            : currentFeedTab === "history"
                             ? "You have not watched any videos yet. Play a video and it will appear here."
                             : currentFeedTab === "discover"
                             ? discoverEmptyMessage()
@@ -1923,12 +2044,30 @@ function renderFeed(options = {}) {
         return;
     }
 
-    const adToPostMap = currentFeedTab === "history" ? new Map() : adForPostMap(posts);
-    const html = posts.map(post => postHTML(post, adToPostMap.get(post.id))).join("");
+    // One full-screen slide per post, with a sponsored slide after every 3
+    // shorts (the ad itself is sampled from the approved pool each render).
+    const adQueue = currentFeedTab === "history" ? [] : buildAdQueue();
+    const slides = [];
+    let sinceAd = 0;
+    posts.forEach(post => {
+        slides.push(postHTML(post, null));
+        sinceAd += 1;
+        if (sinceAd >= 3 && adQueue.length) {
+            slides.push(adSlideHTML(adQueue[adSlotIndex % adQueue.length]));
+            adSlotIndex += 1;
+            sinceAd = 0;
+        }
+    });
+    const html = slides.join("");
     const pill = newPostsCount > 0 ? newPostsPillHTML() : "";
     const historyToolbar = currentFeedTab === "history" ? historyToolbarHTML() : "";
     feed.innerHTML = `${pill}${historyToolbar}${html}${feedFootHTML()}`;
-    if (options.keepScroll) window.scrollTo(0, scrollY);
+    if (options.keepScroll) {
+        feed.scrollTop = feedScrollY;
+        window.scrollTo(0, scrollY);
+    }
+    startAdSkips();
+    observeSlides();
     observeLazyMedia();
     observeAdVideos();
     observePostViews();
@@ -1958,12 +2097,13 @@ function syncFeedChrome() {
 }
 
 function setFeedTab(tab) {
-    if (!["all", "following", "videos", "discover", "history"].includes(tab)) tab = "all";
+    if (!["all", "following", "videos", "discover", "history", "nearby"].includes(tab)) tab = "all";
     currentFeedTab = tab;
     if (tab === "history") loadWatchHistory();
     try { localStorage.setItem("cashclique_feed_tab", tab); } catch (error) { /* storage can be blocked */ }
     syncFeedUrl();
     renderFeed();
+    feed.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -2042,6 +2182,7 @@ function setDiscoverMode(mode) {
     if (currentFeedTab !== "discover") currentFeedTab = "discover";
     syncFeedUrl();
     renderFeed();
+    feed.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -2110,8 +2251,8 @@ function postHTML(post, attachedAd = null) {
     const verifiedBadge = post.isVerified ? `<span class="verified-badge-post" title="Verified Account"><i class="fas fa-check"></i></span>` : '';
     const isFollowing = followingList.includes(contentOwnerId);
     const followBtnHTML = contentOwnerId !== currentUser.uid ? `
-        <button class="follow-btn ${isFollowing ? 'following' : ''}" data-follow="${escapeAttr(contentOwnerId)}">
-            <i class="fas fa-${isFollowing ? 'check' : 'plus'}"></i> ${isFollowing ? 'Following' : 'Follow'}
+        <button class="follow-btn rail-follow ${isFollowing ? 'following' : ''}" data-follow="${escapeAttr(contentOwnerId)}" title="${isFollowing ? 'Unfollow' : 'Follow this creator'}">
+            <i class="fas fa-${isFollowing ? 'check' : 'plus'}"></i>
         </button>` : '';
     const priorityBadge = post.isFromFollowed && !post.hasViewed ? `<div class="priority-badge"><i class="fas fa-star"></i> Following Update</div>` : '';
     const ageDays = (Date.now() - timeValue(post)) / 86400000;
@@ -2125,9 +2266,12 @@ function postHTML(post, attachedAd = null) {
         : '';
     const isReposted = repostedPostIds.has(sourcePostId);
     const repostButton = contentOwnerId !== currentUser.uid ? `
-        <span class="action-item repost-post" data-id="${escapeAttr(sourcePostId)}" data-reposted="${isReposted}">
-            <i class="fas fa-retweet"></i> ${isReposted ? "Reposted" : "Repost"}
-        </span>` : '';
+                        <span class="action-item repost-post" data-id="${escapeAttr(sourcePostId)}" data-reposted="${isReposted}">
+                            <i class="fas fa-retweet"></i> ${isReposted ? "Reposted" : "Repost"}
+                        </span>` : '';
+    const media = mediaHTML(post);
+    const mediaBlock = media || `<div class="text-card"><p>${escapeHtml(post.content || "")}</p></div>`;
+    const captionHTML = post.mediaKind === "text" ? "" : `<div class="slide-caption">${escapeHtml(post.content || "")}</div>`;
 
     let adHTML = '';
     if (attachedAd && !isRepost) {
@@ -2146,46 +2290,66 @@ function postHTML(post, attachedAd = null) {
 
     return `
         <div class="post" data-post-id="${escapeAttr(postId)}" data-viewed="${post.hasViewed ? 'true' : 'false'}">
-            ${repostedBy}
+            <div class="slide-media">${mediaBlock}</div>
+            <div class="slide-shade"></div>
             ${priorityBadge}
-            <div class="post-header">
-                <img src="${escapeAttr(post.userAvatar)}" class="profile-pic" data-uid="${escapeAttr(contentOwnerId)}" onclick="window.location.href='${profileHref}'" loading="lazy" decoding="async" alt="">
-                <div class="post-author">
-                    <div class="post-author-name" onclick="window.location.href='${profileHref}'">
-                        <span>${escapeHtml(contentOwnerName)}</span>${verifiedBadge}
-                    </div>
-                    <div class="post-time">${displayTimestamp}${currentFeedTab === "history" ? "" : throwbackTag}</div>
+            <div class="slide-info">
+                ${repostedBy}
+                <div class="slide-author" onclick="window.location.href='${profileHref}'">
+                    <span class="slide-handle">@${escapeHtml(contentOwnerName)}</span>${verifiedBadge}
+                    <span class="post-time">${displayTimestamp}${currentFeedTab === "history" ? "" : throwbackTag}</span>
                 </div>
-                ${followBtnHTML}
-                <i class="fas fa-ellipsis-v three-dot" onclick="window.location.href='post-view.html?postId=${encodeURIComponent(sourcePostId)}'"></i>
+                ${captionHTML}
+                <div class="slide-meta">
+                    ${categoryBadge}
+                    <span class="slide-views"><i class="far fa-eye"></i> <span data-view-count="${escapeAttr(postId)}">${post.views || 0}</span></span>
+                </div>
+                <div class="slide-music"><i class="fas fa-music"></i> Original sound &ndash; ${escapeHtml(contentOwnerName)}</div>
             </div>
-            ${categoryBadge}
-            <p>${escapeHtml(post.content || "")}</p>
-            ${mediaHTML(post)}
-            <div class="post-actions">
-                <span class="action-item like-btn ${isLiked ? 'liked' : ''}" data-id="${escapeAttr(postId)}" data-owner="${escapeAttr(post.userId)}" data-liked="${isLiked}">
-                    <i class="${isLiked ? 'fas' : 'far'} fa-heart"></i> <span data-like-count="${escapeAttr(postId)}">${post.likes || 0}</span>
-                </span>
-                <span class="action-item comment-toggle" data-post-id="${escapeAttr(postId)}">
-                    <i class="far fa-comment"></i> <span data-comment-count="${escapeAttr(postId)}">${post.commentCount || 0}</span>
-                </span>
-                <span class="action-item">
-                    <i class="far fa-eye"></i> <span data-view-count="${escapeAttr(postId)}">${post.views || 0}</span>
-                </span>
-                <span class="action-item tip-jar" data-id="${escapeAttr(postId)}" data-owner="${escapeAttr(contentOwnerId)}" data-username="${escapeAttr(contentOwnerName)}">
-                    <i class="fas fa-hand-holding-dollar"></i> Tip
-                </span>
-                <span class="action-item share-post" data-id="${escapeAttr(sourcePostId)}" title="Share">
-                    <i class="fas fa-share-alt"></i> Share
-                </span>
-                ${repostButton}
-                <span class="action-item report-post" data-id="${escapeAttr(sourcePostId)}" title="Report">
-                    <i class="fas fa-flag"></i> Report
-                </span>
-                ${post.mediaKind !== "text" ? `
-                <span class="action-item save-media" data-id="${escapeAttr(postId)}">
-                    <i class="fas fa-download"></i> Save
-                </span>` : ''}
+            <div class="slide-rail">
+                <div class="rail-avatar">
+                    <img src="${escapeAttr(post.userAvatar)}" class="profile-pic" data-uid="${escapeAttr(contentOwnerId)}" onclick="window.location.href='${profileHref}'" loading="lazy" decoding="async" alt="">
+                    ${followBtnHTML}
+                </div>
+                <button type="button" class="rail-btn action-item like-btn ${isLiked ? 'liked' : ''}" data-id="${escapeAttr(postId)}" data-owner="${escapeAttr(post.userId)}" data-liked="${isLiked}">
+                    <i class="${isLiked ? 'fas' : 'far'} fa-heart"></i>
+                    <span class="rail-count" data-like-count="${escapeAttr(postId)}">${post.likes || 0}</span>
+                    <em>Like</em>
+                </button>
+                <button type="button" class="rail-btn action-item comment-toggle" data-post-id="${escapeAttr(postId)}">
+                    <i class="far fa-comment"></i>
+                    <span class="rail-count" data-comment-count="${escapeAttr(postId)}">${post.commentCount || 0}</span>
+                    <em>Comment</em>
+                </button>
+                <button type="button" class="rail-btn action-item tip-jar" data-id="${escapeAttr(postId)}" data-owner="${escapeAttr(contentOwnerId)}" data-username="${escapeAttr(contentOwnerName)}">
+                    <i class="fas fa-gift"></i>
+                    <em>Tip</em>
+                </button>
+                <button type="button" class="action-item share-post" data-id="${escapeAttr(sourcePostId)}" title="Share">
+                    <i class="fas fa-share-alt"></i>
+                    <em>Share</em>
+                </button>
+                <div class="rail-more-wrap">
+                    <button type="button" class="rail-btn rail-more" data-more="${escapeAttr(postId)}" title="More">
+                        <i class="fas fa-ellipsis"></i>
+                    </button>
+                    <div class="rail-menu" id="rail-menu-${escapeAttr(postId)}">
+                        ${repostButton}
+                        ${post.mediaKind !== "text" ? `
+                        <span class="action-item save-media" data-id="${escapeAttr(postId)}">
+                            <i class="fas fa-download"></i> Save
+                        </span>` : ''}
+                        <span class="action-item report-post" data-id="${escapeAttr(sourcePostId)}" title="Report">
+                            <i class="fas fa-flag"></i> Report
+                        </span>
+                        <span class="action-item open-post" data-url="post-view.html?postId=${encodeURIComponent(sourcePostId)}">
+                            <i class="fas fa-up-right-from-square"></i> Open post
+                        </span>
+                    </div>
+                </div>
+                <button type="button" class="music-disc" data-music="${escapeAttr(contentOwnerName)}" title="Original sound &ndash; ${escapeAttr(contentOwnerName)}">
+                    <i class="fas fa-music"></i>
+                </button>
             </div>
             <div class="comments-section" id="comments-${escapeAttr(postId)}">
                 <div class="comments-header">
@@ -2336,6 +2500,12 @@ function setupFeedInteractions() {
         }, 300);
     });
 
+    // The swipe hint retires as soon as the viewer starts moving.
+    feed.addEventListener("scroll", () => {
+        const hint = document.getElementById("swipe-hint");
+        if (hint) hint.classList.add("hidden");
+    }, { passive: true });
+
     feed.addEventListener("click", onFeedClick);
     feed.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -2354,9 +2524,44 @@ function closeSidebar() {
 async function onFeedClick(event) {
     const target = event.target;
 
+    const skipBtn = target.closest(".ad-skip");
+    if (skipBtn) {
+        if (skipBtn.dataset.ready !== "true") {
+            showToast("You can skip this ad in a moment", "info");
+            return;
+        }
+        const slide = skipBtn.closest(".ad-slide");
+        const next = slide && slide.nextElementSibling;
+        if (next && typeof next.scrollIntoView === "function") next.scrollIntoView({ behavior: "smooth" });
+        return;
+    }
+
+    const moreBtn = target.closest(".rail-more");
+    if (moreBtn) {
+        const menu = document.getElementById(`rail-menu-${moreBtn.dataset.more}`);
+        document.querySelectorAll(".rail-menu.open").forEach(openMenu => {
+            if (openMenu !== menu) openMenu.classList.remove("open");
+        });
+        if (menu) menu.classList.toggle("open");
+        return;
+    }
+
+    const openPost = target.closest(".open-post");
+    if (openPost) { window.location.href = openPost.dataset.url; return; }
+
+    const musicDisc = target.closest(".music-disc");
+    if (musicDisc) {
+        showToast(`Original sound – ${musicDisc.dataset.music || "CashClique"}`, "info");
+        return;
+    }
+
     const shell = target.closest(".video-shell");
     if (shell) {
-        if (shell.dataset && shell.dataset.adVideo) return;
+        if (shell.dataset && shell.dataset.adVideo) {
+            const ad = shell.closest(".ad-container");
+            if (ad) window.handleAdClick(ad.dataset.adId, ad.dataset.targetUrl);
+            return;
+        }
         playFeedVideo(shell);
         return;
     }
@@ -2687,7 +2892,22 @@ window.viewImage = (src) => {
 
 window.closeMediaModal = () => document.getElementById("media-modal").style.display = "none";
 
-window.toggleMenu = () => document.getElementById("sidebar").classList.toggle("active");
+window.toggleMenu = () => {
+    const sidebar = document.getElementById("sidebar");
+    if (sidebar) sidebar.classList.toggle("active");
+};
+
+window.openSearch = () => {
+    const overlay = document.getElementById("search-overlay");
+    if (overlay) overlay.classList.add("open");
+    const input = document.getElementById("search-input");
+    if (input) input.focus();
+};
+
+window.closeSearch = () => {
+    const overlay = document.getElementById("search-overlay");
+    if (overlay) overlay.classList.remove("open");
+};
 
 window.toggleComments = (id) => {
     const el = document.getElementById("comments-" + id);
@@ -2697,7 +2917,8 @@ window.toggleComments = (id) => {
     else closeComments(id);
 };
 
-document.getElementById("logout").addEventListener("click", (e) => { 
+const logoutLink = document.getElementById("logout");
+if (logoutLink) logoutLink.addEventListener("click", (e) => { 
     e.preventDefault(); 
     signOut(auth).then(() => window.location.href = "login.html"); 
 });
