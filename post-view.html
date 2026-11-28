@@ -358,6 +358,14 @@ function loadPost(){
       video.playsInline = true;
       video.setAttribute('playsinline', '');
       video.setAttribute('webkit-playsinline', '');
+      // The captured thumbnail covers the player until the viewer presses play.
+      const thumbRaw = post.thumbnailUrl || post.thumbnailBase64 || '';
+      if (thumbRaw) {
+        const thumbSrc = thumbRaw.startsWith('data:') || /^https?:\/\//.test(thumbRaw)
+          ? thumbRaw
+          : `data:image/jpeg;base64,${thumbRaw}`;
+        video.poster = thumbSrc;
+      }
       video.addEventListener('play', () => recordWatchHistory(postId));
       video.style.width = '100%';
       video.style.maxHeight = '500px';

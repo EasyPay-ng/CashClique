@@ -796,9 +796,16 @@ function renderProfileGrid(posts) {
 
         if (post.videoUrl) {
             // A poster instead of a <video>: browsing a profile must not pull
-            // video data. The file loads from the post page.
+            // video data. The file loads from the post page. The captured
+            // thumbnail fills the cell; the play badge sits on top of it.
+            const rawThumb = post.thumbnailUrl || post.thumbnailBase64 || '';
+            const thumbSrc = !rawThumb ? '' :
+                (rawThumb.startsWith('data:') || rawThumb.startsWith('http')
+                    ? rawThumb
+                    : 'data:image/jpeg;base64,' + rawThumb);
             div.innerHTML = `
-                <div class="post-thumb-video" style="position:absolute;inset:0;background:linear-gradient(135deg,#1f2937,#111827);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.9);font-size:26px;">
+                ${thumbSrc ? `<img src="${escapeHtml(thumbSrc)}" alt="Video thumbnail" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">` : ''}
+                <div class="post-thumb-video" style="position:absolute;inset:0;${thumbSrc ? '' : 'background:linear-gradient(135deg,#1f2937,#111827);'}display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.9);font-size:26px;">
                     <i class="fas fa-play"></i>
                 </div>
                 <div class="video-indicator">

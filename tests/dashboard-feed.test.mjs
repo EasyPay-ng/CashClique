@@ -328,3 +328,59 @@ test("dashboard feed: Discover has trending, recommended, explore and creators",
     assert.match(markup, /data-creator-id="u1"/);
     assert.doesNotMatch(markup, /data-post-id=/, "creators mode shows people, not the post feed");
 });
+
+test("dashboard feed: a video shows its thumbnail before anyone taps play", async () => {
+    const posts = [postDoc("vid1", {
+        userId: "u1",
+        username: "ada",
+        content: "A clip that ships with a thumbnail",
+        category: "Comedy",
+        videoUrl: VIDEO_URL,
+        thumbnailUrl: PHOTO_URL,
+        likes: 1,
+        commentCount: 0,
+        views: 2,
+        timestamp: { toDate: () => new Date("2026-09-18T09:00:00Z") }
+    })];
+    const { dom } = runDashboard(posts);
+    await flushTimes();
+
+    const markup = dom.getElementById("feed").innerHTML;
+    assert.match(markup, /class="video-shell"/, "the tap-to-play shell is still there");
+    assert.ok(markup.includes("data-src="), "the thumbnail waits in data-src like every photo");
+    assert.ok(markup.includes("data-poster="), "the thumbnail doubles as the video poster");
+    assert.doesNotMatch(markup, /<video/i, "still no video element before a tap");
+    assert.doesNotMatch(markup, /\ssrc="[^"]*photo\.jpg/, "no thumbnail bytes are fetched at render time");
+});
+
+test("dashboard feed: the Videos tab pages the archive until it finds videos", async () => {
+    const minutes = 60 * 1000;
+    // 20 fresh posts, none of them a video except one beyond the first page —
+    // exactly the case where the tab used to dead-end on the empty state.
+    const fixture = Array.from({ length: 20 }, (_, index) => postDoc(index === 14 ? "late-video" : `post${index}`, {
+        userId: "u1",
+        username: "ada",
+        content: `Post number ${index}`,
+        category: "Comedy",
+        ...(index === 14 ? { videoUrl: VIDEO_URL } : {}),
+        likes: 0,
+        commentCount: 0,
+        views: 0,
+        timestamp: { toDate: () => new Date(Date.now() - (index + 1) * 60 * minutes) }
+    }));
+    const { dom, context, firebase } = runDashboard(fixture);
+    await flushTimes();
+
+    // The first page of 12 posts holds no video at all.
+    assert.equal(dom.getElementById("video-count").textContent, "0");
+
+    const readsBefore = firebase.calls.getDocs.length;
+    context.setFeedTab("videos");
+    await flushTimes(16);
+
+    const markup = dom.getElementById("feed").innerHTML;
+    assert.match(markup, /data-post-id="late-video"/, "the tab keeps paging until a video turns up");
+    assert.doesNotMatch(markup, /data-post-id="post0"/);
+    assert.ok(firebase.calls.getDocs.length > readsBefore, "extra pages were fetched from the archive");
+    assert.equal(dom.getElementById("video-count").textContent, "1");
+});
