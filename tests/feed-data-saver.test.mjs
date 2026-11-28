@@ -122,10 +122,12 @@ test("side menu: every page offers the same entries", () => {
     }
 });
 
-test("post.html: a video post carries a thumbnail for the feed", () => {
+test("post.html: the publisher uploads the video thumbnail", () => {
     const source = read("post.html");
-    assert.match(source, /captureVideoThumbnail\(file\)/, "a frame is grabbed while the video is still local");
+    assert.match(source, /id="post-video-thumb"/, "the composer offers a thumbnail picker");
+    assert.doesNotMatch(source, /captureVideoThumbnail/, "the thumbnail is chosen by the publisher, not grabbed from the video");
     assert.match(source, /uploadVideoThumbnail\(selectedVideoThumb\)/, "the thumbnail goes to Storage like a photo");
+    assert.match(source, /Please choose a thumbnail for your video/, "a video post cannot publish without one");
     assert.match(source, /thumbnailUrl: thumbnailUrl/, "the post document stores the thumbnail URL");
     assert.match(source, /thumbnailBase64: thumbnailBase64/, "an embedded copy covers a failed upload");
 });
