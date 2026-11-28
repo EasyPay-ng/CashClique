@@ -108,6 +108,9 @@ textarea::placeholder { color: var(--cc-muted, #aaa); font-style: italic; }
 .video-info video { width: 100%; max-height: 300px; display: block; }
 .remove-image, .remove-video { position: absolute; top: 10px; right: 10px; background: rgba(0, 0, 0, 0.7); color: white; border: none; padding: 8px 16px; border-radius: 20px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
 .remove-image:hover, .remove-video:hover { background: rgba(0, 0, 0, 0.9); }
+.video-thumb-pick { margin-top: 20px; }
+.video-thumb-pick .thumb-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--cc-muted, #555); margin-bottom: 10px; }
+.video-thumb-pick .image-upload { padding: 20px; }
 
 /* Toggle Switch Styles */
 .opportunity-ad-toggle { margin-bottom: 25px; }
@@ -284,6 +287,19 @@ input:checked + .slider:before { transform: translateX(22px); }
           <div class="video-info" id="video-info">
             <video id="video-preview" controls></video>
             <button class="remove-video" id="remove-video"><i class="fas fa-times"></i> Remove Video</button>
+          </div>
+          <div class="video-thumb-pick" id="video-thumb-section">
+            <div class="thumb-label"><i class="fas fa-image"></i> Video thumbnail — shown before anyone plays</div>
+            <div class="image-upload" id="video-thumb-area">
+              <input type="file" id="post-video-thumb" accept="image/*">
+              <i class="fas fa-cloud-upload-alt upload-icon"></i>
+              <div class="upload-text">Click to upload a thumbnail</div>
+              <div class="upload-hint">JPG, PNG (max 5MB)</div>
+            </div>
+            <div class="image-preview" id="video-thumb-preview">
+              <img id="video-thumb-img" src="" alt="Thumbnail preview">
+              <button class="remove-image" id="remove-video-thumb"><i class="fas fa-times"></i> Remove</button>
+            </div>
           </div>
           <input type="hidden" id="video-url">
         </div>
@@ -585,58 +601,27 @@ document.getElementById('remove-image').addEventListener('click', (e) => {
 // FIREBASE STORAGE VIDEO UPLOAD
 // ============================================
 
-// Grab one frame from the picked video while the file is still local, so the
-// feed can show a thumbnail before anyone presses play. Failure is fine: the
-// video still posts, it just keeps the plain tap-to-play shell.
-function captureVideoThumbnail(file) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-    try {
-      const url = URL.createObjectURL(file);
-      const video = document.createElement('video');
-      video.preload = 'auto';
-      video.muted = true;
-      video.playsInline = true;
-      const draw = () => {
-        try {
-          const width = Math.min(640, video.videoWidth || 640);
-          const height = Math.round((video.videoHeight || 360) * (width / (video.videoWidth || 640)));
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          canvas.getContext('2d').drawImage(video, 0, 0, width, height);
-          finish(canvas.toDataURL('image/jpeg', 0.8));
-        } catch (error) {
-          finish(null);
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-      };
-      video.onloadeddata = () => {
-        const seekTo = Math.min(1, (video.duration || 2) * 0.12);
-        if (seekTo < 0.05) { draw(); return; }
-        try { video.currentTime = seekTo; } catch (error) { draw(); }
-      };
-      video.onseeked = draw;
-      video.onerror = () => {
-        URL.revokeObjectURL(url);
-        finish(null);
-      };
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-        finish(null);
-      }, 5000);
-      video.src = url;
-    } catch (error) {
-      finish(null);
-    }
-  });
-}
+// The video thumbnail is chosen by the publisher, never grabbed from the
+// video. It is optimized like a photo and posted with the video so the feed
+// can show it before anyone presses play.
+document.getElementById('post-video-thumb').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) return showToast("Please choose an image file for the thumbnail", "error");
+  if (file.size > 5 * 1024 * 1024) return showToast("Thumbnail too large! Max 5MB", "error");
+
+  showToast("Optimizing thumbnail...", "info");
+  selectedVideoThumb = await compressImage(file, 1280, 0.82);
+  document.getElementById('video-thumb-img').src = selectedVideoThumb;
+  document.getElementById('video-thumb-preview').style.display = 'block';
+});
+
+document.getElementById('remove-video-thumb').addEventListener('click', (e) => {
+  e.stopPropagation();
+  document.getElementById('post-video-thumb').value = '';
+  selectedVideoThumb = null;
+  document.getElementById('video-thumb-preview').style.display = 'none';
+});
 
 document.getElementById('post-video').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -654,7 +639,6 @@ document.getElementById('post-video').addEventListener('change', async (e) => {
   }
   
   videoFilePicked = true;
-  selectedVideoThumb = await captureVideoThumbnail(file);
   
   const uploadArea = document.getElementById('video-upload-area');
   const progressBar = document.getElementById('video-progress-bar');
@@ -724,6 +708,8 @@ document.getElementById('remove-video').addEventListener('click', () => {
   document.getElementById('post-video').value = '';
   document.getElementById('video-url').value = '';
   document.getElementById('video-info').style.display = 'none';
+  document.getElementById('post-video-thumb').value = '';
+  document.getElementById('video-thumb-preview').style.display = 'none';
   document.getElementById('video-progress-fill').style.width = '0%';
   document.getElementById('video-progress-text').textContent = '';
 });
@@ -746,6 +732,8 @@ document.getElementById('post-btn').addEventListener('click', async () => {
   // Publishing while the video is still uploading would save the post without
   // it — the finished upload would have no post to belong to.
   if (videoFilePicked && !videoDownloadUrl) return showToast("Please wait for the video to finish uploading", "info");
+  // Every video needs a thumbnail — the publisher picks it before posting.
+  if (videoDownloadUrl && !selectedVideoThumb) return showToast("Please choose a thumbnail for your video", "info");
   
   const btn = document.getElementById('post-btn');
   btn.disabled = true;
