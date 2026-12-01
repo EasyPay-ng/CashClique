@@ -198,6 +198,7 @@ body{background:var(--cc-soft, #f8fafc);min-height:100vh;padding:0;color:var(--c
   <a href="dashboard.html?feed=following"><i class="fas fa-user-group"></i> Following</a>
   <a href="my-content.html" class="active"><i class="fas fa-layer-group"></i> My Content</a>
   <a href="earnings.html"><i class="fas fa-wallet"></i> Wallet</a>
+  <a href="earnings.html?tab=revenue"><i class="fas fa-ranking-star"></i> Post Earnings</a>
   <a href="opportunities.html"><i class="fas fa-fire"></i> Opportunities</a>
   <a href="boost.html"><i class="fas fa-rocket"></i> Boost Profile</a>
   <a href="post.html"><i class="fas fa-plus-circle"></i> Create Post</a>
@@ -335,6 +336,7 @@ body{background:var(--cc-soft, #f8fafc);min-height:100vh;padding:0;color:var(--c
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, query, where, onSnapshot, doc, getDoc, getDocs, deleteDoc, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -353,9 +355,14 @@ let currentUser = null;
 let userPosts = [];
 let activeTypeFilter = 'all';
 
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
     if (!user) {
         window.location.href = "login.html";
+        return;
+    }
+    const userSnapshot = await getDoc(doc(db, "users", user.uid));
+    if (userSnapshot.exists() && normalizeAccountStatus(userSnapshot.data()) !== "active") {
+        window.location.replace(accountStatusUrl(userSnapshot.data()));
         return;
     }
     currentUser = user;

@@ -94,6 +94,15 @@ td{padding:16px 18px;font-size:14px;color:var(--cc-ink, #334155);vertical-align:
 .badge-approved{background:#dcfce7;color:#166534;}
 .badge-rejected{background:#fee2e2;color:#991b1b;}
 .badge-tip{background:#f3e8ff;color:#7c3aed;}
+.badge-active{background:#dcfce7;color:#166534;}
+.badge-suspended{background:#fef3c7;color:#92400e;}
+.badge-banned{background:#fee2e2;color:#991b1b;}
+.badge-deactivated{background:#e2e8f0;color:#475569;}
+.performance-summary{display:grid;grid-template-columns:repeat(5,minmax(110px,1fr));gap:10px;}
+.performance-metric{background:var(--cc-soft,#f8fafc);border:1px solid var(--cc-border,#e2e8f0);border-radius:12px;padding:12px;}
+.performance-metric span{display:block;font-size:10px;color:var(--cc-muted,#64748b);text-transform:uppercase;font-weight:700;letter-spacing:.04em;}
+.performance-metric strong{display:block;font-size:18px;margin-top:4px;color:var(--cc-ink,#1e2937);}
+@media(max-width:720px){.performance-summary{grid-template-columns:repeat(2,1fr);}}
 
 /* Reward specific badges */
 .badge-organic-clean{background:#dcfce7;color:#15803d;}
@@ -198,6 +207,16 @@ input[type="number"]:focus, input[type="text"]:focus{border-color:#ff6a00;}
             <div class="stat-sub">Registered accounts</div>
         </div>
         <div class="stat-card">
+            <div class="stat-label">Restricted Accounts</div>
+            <div class="stat-value warning" id="restricted-users">0</div>
+            <div class="stat-sub">Suspended, banned or deactivated</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Pending Appeals</div>
+            <div class="stat-value primary" id="pending-appeals">0</div>
+            <div class="stat-sub">Suspensions awaiting review</div>
+        </div>
+        <div class="stat-card">
             <div class="stat-label">Active Opportunities</div>
             <div class="stat-value primary" id="active-opps">0</div>
             <div class="stat-sub">Campaigns running</div>
@@ -257,6 +276,8 @@ input[type="number"]:focus, input[type="text"]:focus{border-color:#ff6a00;}
     <!-- TABS -->
     <div class="tabs">
         <div class="tab active" id="tab-users" onclick="switchTab('users')"><i class="fas fa-users"></i> Users & Balances</div>
+        <div class="tab" id="tab-creators" onclick="switchTab('creators')"><i class="fas fa-chart-column"></i> Creator Analytics</div>
+        <div class="tab" id="tab-appeals" onclick="switchTab('appeals')"><i class="fas fa-scale-balanced"></i> Suspension Appeals <span class="tab-badge" id="appeals-count-badge">0</span></div>
         <div class="tab" id="tab-rewards" onclick="switchTab('rewards')"><i class="fas fa-trophy"></i> Users Eligible for Reward <span class="tab-badge" id="rewards-count-badge">0</span></div>
         <div class="tab" id="tab-withdrawals" onclick="switchTab('withdrawals')"><i class="fas fa-arrow-up"></i> Withdrawals</div>
         <div class="tab" id="tab-deposits" onclick="switchTab('deposits')"><i class="fas fa-arrow-down"></i> Deposits</div>
@@ -273,8 +294,46 @@ input[type="number"]:focus, input[type="text"]:focus{border-color:#ff6a00;}
         </div>
         <div class="table-container">
             <table id="users-table">
-                <thead><tr><th>User Info</th><th>Balance</th><th>User ID</th><th>Action</th></tr></thead>
+                <thead><tr><th>User Info</th><th>Balance</th><th>Account Status</th><th>User ID</th><th>Actions</th></tr></thead>
                 <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB: CREATOR ANALYTICS & DAILY POST PERFORMANCE -->
+    <div id="view-creators" style="display:none;">
+        <div class="section-banner">
+            <i class="fas fa-chart-line"></i>
+            <div>
+                <div class="section-banner-title">Creator Stats & Daily Post Performance</div>
+                <div class="section-banner-sub">Compare audience size, publishing activity, engagement and post earnings. Daily rows group post performance by each post's publish date for reward review.</div>
+            </div>
+        </div>
+        <div class="search-container">
+            <i class="fas fa-search search-icon"></i>
+            <input type="text" id="creator-search" class="search-input" placeholder="Search creator name, email, or user ID…" onkeyup="renderCreatorAnalytics()">
+        </div>
+        <div class="table-container">
+            <table id="creators-table">
+                <thead><tr><th>Creator</th><th>Followers</th><th>Posts</th><th>Total Engagement</th><th>Post Earnings</th><th>Daily Performance</th></tr></thead>
+                <tbody id="creators-tbody"><tr><td colspan="6" style="text-align:center;padding:40px;color:#94a3b8;">Loading creator analytics…</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB: SUSPENSION APPEALS -->
+    <div id="view-appeals" style="display:none;">
+        <div class="section-banner">
+            <i class="fas fa-scale-balanced"></i>
+            <div>
+                <div class="section-banner-title">Suspension Appeals</div>
+                <div class="section-banner-sub">Review messages from suspended members. Approving an appeal restores account access immediately.</div>
+            </div>
+        </div>
+        <div class="table-container">
+            <table id="appeals-table">
+                <thead><tr><th>Member</th><th>Appeal</th><th>Submitted</th><th>Status</th><th>Review</th></tr></thead>
+                <tbody id="appeals-tbody"><tr><td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;">Loading appeals…</td></tr></tbody>
             </table>
         </div>
     </div>
@@ -446,10 +505,53 @@ input[type="number"]:focus, input[type="text"]:focus{border-color:#ff6a00;}
     </div>
 </div>
 
+<!-- MODAL: ACCOUNT MODERATION -->
+<div class="modal" id="account-moderation-modal">
+    <div class="modal-content">
+        <h3 class="modal-title"><i class="fas fa-user-shield" style="color:#ff6a00;"></i> <span id="moderation-modal-title">Moderate Account</span></h3>
+        <div style="background:var(--cc-soft,#f8fafc);border:1px solid var(--cc-border,#e2e8f0);border-radius:12px;padding:13px 15px;margin-bottom:16px;">
+            <strong id="moderation-user-name">Member</strong>
+            <div id="moderation-user-id" style="font-size:11px;color:#64748b;margin-top:3px;word-break:break-all;"></div>
+        </div>
+        <div class="form-group">
+            <label for="moderation-reason">Reason shown to the member</label>
+            <textarea id="moderation-reason" maxlength="500" placeholder="Explain why this action is being taken…" style="width:100%;min-height:105px;padding:12px 14px;border:2px solid var(--cc-border,#e2e8f0);border-radius:10px;font:inherit;font-size:14px;resize:vertical;"></textarea>
+        </div>
+        <p id="moderation-help" style="font-size:12px;color:#64748b;line-height:1.55;"></p>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('account-moderation-modal')">Cancel</button>
+            <button class="btn btn-primary" id="confirm-moderation-btn" onclick="confirmAccountModeration()"><i class="fas fa-check"></i> Confirm</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: CREATOR DAILY PERFORMANCE -->
+<div class="modal" id="creator-performance-modal">
+    <div class="modal-content" style="width:900px;">
+        <div style="display:flex;justify-content:space-between;gap:15px;align-items:center;margin-bottom:14px;">
+            <h3 class="modal-title" id="creator-performance-title" style="margin:0;"><i class="fas fa-chart-column" style="color:#ff6a00;"></i> Creator Performance</h3>
+            <button class="btn btn-secondary" onclick="closeModal('creator-performance-modal')"><i class="fas fa-times"></i></button>
+        </div>
+        <p style="font-size:12px;color:#64748b;margin-bottom:17px;">Daily performance is grouped by the date each post was published. Use the post list below to assign or revise individual post rewards.</p>
+        <div class="performance-summary" id="creator-performance-summary"></div>
+        <h4 style="margin:22px 0 10px;">Daily post performance</h4>
+        <div class="table-container" style="max-height:280px;overflow:auto;">
+            <table>
+                <thead><tr><th>Date</th><th>Posts</th><th>Views</th><th>Likes</th><th>Comments</th><th>Earnings</th></tr></thead>
+                <tbody id="creator-daily-tbody"></tbody>
+            </table>
+        </div>
+        <h4 style="margin:22px 0 10px;">Posts & rewards</h4>
+        <div id="creator-performance-posts" style="max-height:320px;overflow:auto;padding-right:4px;"></div>
+    </div>
+</div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, query, where, updateDoc, addDoc, serverTimestamp, increment, getDoc, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
+import { normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -463,6 +565,8 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const cloudFunctions = getFunctions(app);
+const moderateAccountCallable = httpsCallable(cloudFunctions, "moderateAccount");
 
 const ALLOWED_ADMIN_EMAILS = ["beniwealth70@gmail.com", "baasituoppor01@gmail.com"];
 let currentUser = null;
@@ -476,7 +580,9 @@ let allPosts = [];
 let allPostReports = {};
 let allOpportunities = {};
 let allApplications = [];
+let allAccountAppeals = {};
 let eligibleCreatorsList = [];
+let pendingModeration = null;
 
 // Safe Date Formatter
 function formatDate(ts) {
@@ -528,6 +634,7 @@ function loadAllData() {
     loadPosts();
     loadTips();
     loadPostReports();
+    loadAccountAppeals();
     loadBoosts();
 }
 
@@ -883,33 +990,341 @@ function loadUsers() {
     onSnapshot(collection(db, "users"), (snap) => {
         document.getElementById("total-users").innerText = snap.size;
         allUsers = {};
+        let restrictedCount = 0;
         snap.forEach((docSnap) => {
-            allUsers[docSnap.id] = { id: docSnap.id, ...docSnap.data() };
+            const user = { id: docSnap.id, ...docSnap.data() };
+            allUsers[docSnap.id] = user;
+            if (normalizeAccountStatus(user) !== "active") restrictedCount++;
         });
+        document.getElementById("restricted-users").innerText = restrictedCount;
         filterUsers();
+        renderCreatorAnalytics();
         computeEligibleCreators();
     });
 }
 
+function accountStatusBadge(user) {
+    const status = normalizeAccountStatus(user);
+    const icons = {
+        active: "fa-circle-check",
+        suspended: "fa-pause-circle",
+        banned: "fa-ban",
+        deactivated: "fa-user-slash"
+    };
+    return `<span class="badge badge-${status}"><i class="fas ${icons[status]}"></i> ${status}</span>`;
+}
+
+function moderationButtons(userId, compact = false) {
+    const user = allUsers[userId] || {};
+    const status = normalizeAccountStatus(user);
+    if (status === "active") {
+        return `
+            <button class="btn btn-secondary" title="Suspend" onclick="openAccountModeration('${userId}','suspended')"><i class="fas fa-pause"></i>${compact ? "" : " Suspend"}</button>
+            <button class="btn btn-danger" title="Ban" onclick="openAccountModeration('${userId}','banned')"><i class="fas fa-ban"></i>${compact ? "" : " Ban"}</button>
+            <button class="btn btn-secondary" title="Deactivate" onclick="openAccountModeration('${userId}','deactivated')"><i class="fas fa-user-slash"></i>${compact ? "" : " Deactivate"}</button>`;
+    }
+    return `<button class="btn btn-success" onclick="openAccountModeration('${userId}','active')"><i class="fas fa-user-check"></i>${compact ? "" : " Restore access"}</button>`;
+}
+
 window.filterUsers = () => {
-    const query = document.getElementById('user-search').value.toLowerCase();
+    const search = document.getElementById('user-search').value.toLowerCase();
     const tbody = document.querySelector("#users-table tbody");
     tbody.innerHTML = "";
 
-    Object.values(allUsers).forEach(u => {
-        const matchStr = `${u.id} ${u.username} ${u.email}`.toLowerCase();
-        
-        if(matchStr.includes(query)) {
-            const row = document.createElement("tr");
-            row.innerHTML = `
-                <td><strong>${u.username || 'Anonymous'}</strong><br><small style="color:#64748b">${u.email || 'No email'}</small></td>
-                <td class="balance-display">$${(u.balance || 0).toFixed(2)}</td>
-                <td><code style="background:#f1f5f9;padding:4px 6px;border-radius:6px;font-size:12px;">${u.id}</code></td>
-                <td><button class="btn btn-secondary" onclick="openDetails('user', '${u.id}')"><i class="fas fa-user-circle"></i> View Profile</button></td>
-            `;
-            tbody.appendChild(row);
-        }
+    const users = Object.values(allUsers).filter(user => {
+        const matchStr = `${user.id} ${user.username || ""} ${user.email || ""} ${normalizeAccountStatus(user)}`.toLowerCase();
+        return matchStr.includes(search);
     });
+
+    if (!users.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:35px;color:#94a3b8;">No matching users.</td></tr>`;
+        return;
+    }
+
+    users.forEach(user => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td><strong>${escapeHtml(user.username || 'Anonymous')}</strong><br><small style="color:#64748b">${escapeHtml(user.email || 'No email')}</small></td>
+            <td class="balance-display">$${Number(user.balance || 0).toFixed(2)}</td>
+            <td>${accountStatusBadge(user)}</td>
+            <td><code style="background:#f1f5f9;padding:4px 6px;border-radius:6px;font-size:12px;">${escapeHtml(user.id)}</code></td>
+            <td><div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-secondary" onclick="openDetails('user', '${user.id}')"><i class="fas fa-user-circle"></i> Profile</button>
+                ${moderationButtons(user.id, true)}
+            </div></td>`;
+        tbody.appendChild(row);
+    });
+};
+
+/* ====================
+   ACCOUNT MODERATION & SUSPENSION APPEALS
+==================== */
+const moderationCopy = {
+    active: {
+        title: "Restore Account Access",
+        help: "The member will regain access immediately. Banned or deactivated Firebase Auth accounts will also be re-enabled.",
+        button: "Restore access",
+        className: "btn-success"
+    },
+    suspended: {
+        title: "Suspend Account",
+        help: "The member will be restricted to the account-status page but can sign in and submit an appeal.",
+        button: "Suspend account",
+        className: "btn-primary"
+    },
+    banned: {
+        title: "Ban Account",
+        help: "The member's Firebase Auth account will be disabled and active sessions revoked.",
+        button: "Ban account",
+        className: "btn-danger"
+    },
+    deactivated: {
+        title: "Deactivate Account",
+        help: "The account will be taken offline and Firebase Auth access disabled until an administrator restores it.",
+        button: "Deactivate account",
+        className: "btn-danger"
+    }
+};
+
+window.openAccountModeration = (userId, status) => {
+    const user = allUsers[userId];
+    const copy = moderationCopy[status];
+    if (!user || !copy) return;
+    if (currentUser && currentUser.uid === userId) return alert("You cannot moderate your own administrator account.");
+
+    pendingModeration = { userId, status };
+    document.getElementById("moderation-modal-title").innerText = copy.title;
+    document.getElementById("moderation-user-name").innerText = user.username || user.email || "Member";
+    document.getElementById("moderation-user-id").innerText = userId;
+    document.getElementById("moderation-help").innerText = copy.help;
+    document.getElementById("moderation-reason").value = status === "active" ? "Access restored after administrator review" : "";
+    const button = document.getElementById("confirm-moderation-btn");
+    button.className = `btn ${copy.className}`;
+    button.innerHTML = `<i class="fas fa-check"></i> ${copy.button}`;
+    button.disabled = false;
+    document.getElementById("account-moderation-modal").classList.add("active");
+};
+
+async function applyAccountStatus(userId, status, reason) {
+    const result = await moderateAccountCallable({ userId, status, reason });
+    if (!result || !result.data || result.data.ok !== true) throw new Error("Moderation action was not confirmed");
+    return result.data;
+}
+
+window.confirmAccountModeration = async () => {
+    if (!pendingModeration) return;
+    const { userId, status } = pendingModeration;
+    const reason = document.getElementById("moderation-reason").value.trim();
+    if (status !== "active" && reason.length < 3) return alert("Please provide a reason for this action.");
+
+    const copy = moderationCopy[status];
+    if (!confirm(`${copy.title} for this member?`)) return;
+    const button = document.getElementById("confirm-moderation-btn");
+    button.disabled = true;
+    button.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Updating…`;
+    try {
+        await applyAccountStatus(userId, status, reason);
+        closeModal("account-moderation-modal");
+        closeOverlay("details-overlay");
+        pendingModeration = null;
+        alert(`Account status updated to ${status}.`);
+    } catch (error) {
+        console.error("Account moderation failed:", error);
+        const message = error && error.message ? error.message : "Account status could not be updated.";
+        alert(message);
+        button.disabled = false;
+        button.innerHTML = `<i class="fas fa-check"></i> ${copy.button}`;
+    }
+};
+
+function loadAccountAppeals() {
+    onSnapshot(collection(db, "accountAppeals"), snapshot => {
+        allAccountAppeals = {};
+        snapshot.forEach(item => {
+            allAccountAppeals[item.id] = { id: item.id, ...item.data() };
+        });
+        renderAccountAppeals();
+    }, error => {
+        console.error("Could not load account appeals:", error);
+        document.getElementById("appeals-tbody").innerHTML = `<tr><td colspan="5" style="text-align:center;padding:35px;color:#ef4444;">Appeals could not be loaded.</td></tr>`;
+    });
+}
+
+function renderAccountAppeals() {
+    const tbody = document.getElementById("appeals-tbody");
+    const appeals = Object.values(allAccountAppeals).sort((a, b) => {
+        const pendingA = (a.status || "pending") === "pending" ? 1 : 0;
+        const pendingB = (b.status || "pending") === "pending" ? 1 : 0;
+        if (pendingA !== pendingB) return pendingB - pendingA;
+        return timestampMillis(b.createdAt) - timestampMillis(a.createdAt);
+    });
+    const pending = appeals.filter(item => (item.status || "pending") === "pending").length;
+    document.getElementById("appeals-count-badge").innerText = pending;
+    document.getElementById("pending-appeals").innerText = pending;
+
+    if (!appeals.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;">No suspension appeals have been submitted.</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = appeals.map(appeal => {
+        const status = appeal.status || "pending";
+        const badgeClass = status === "approved" ? "badge-approved" : status === "denied" ? "badge-rejected" : "badge-pending";
+        const actions = status === "pending" ? `
+            <button class="btn btn-success" onclick="resolveAccountAppeal('${appeal.id}','approved')"><i class="fas fa-user-check"></i> Approve</button>
+            <button class="btn btn-danger" onclick="resolveAccountAppeal('${appeal.id}','denied')"><i class="fas fa-times"></i> Deny</button>` : `<small>Reviewed ${formatDate(appeal.reviewedAt)}</small>`;
+        return `<tr>
+            <td><strong>${escapeHtml(appeal.username || allUsers[appeal.userId]?.username || "Member")}</strong><br><small>${escapeHtml(appeal.userEmail || allUsers[appeal.userId]?.email || appeal.userId || "")}</small></td>
+            <td style="min-width:260px;white-space:pre-wrap;">${escapeHtml(appeal.message || "No message supplied")}</td>
+            <td>${formatDate(appeal.createdAt)}</td>
+            <td><span class="badge ${badgeClass}">${escapeHtml(status)}</span></td>
+            <td><div style="display:flex;gap:6px;flex-wrap:wrap;">${actions}</div></td>
+        </tr>`;
+    }).join("");
+}
+
+window.resolveAccountAppeal = async (appealId, decision) => {
+    const appeal = allAccountAppeals[appealId];
+    if (!appeal || (appeal.status || "pending") !== "pending") return;
+    const approve = decision === "approved";
+    if (!confirm(approve ? "Approve this appeal and restore account access?" : "Deny this suspension appeal?")) return;
+    try {
+        if (approve) {
+            await applyAccountStatus(appeal.userId, "active", "Suspension appeal approved by administrator");
+        }
+        await updateDoc(doc(db, "accountAppeals", appealId), {
+            status: approve ? "approved" : "denied",
+            reviewedAt: serverTimestamp(),
+            reviewedBy: currentUser.uid,
+            updatedAt: serverTimestamp()
+        });
+        await addDoc(collection(db, "users", appeal.userId, "notifications"), {
+            type: "account_appeal",
+            title: approve ? "Your suspension appeal was approved" : "Your suspension appeal was reviewed",
+            message: approve ? "Your CashClique access has been restored." : "Your appeal was not approved at this time.",
+            read: false,
+            timestamp: serverTimestamp()
+        });
+    } catch (error) {
+        console.error("Could not resolve appeal:", error);
+        alert("The appeal could not be updated. Try again.");
+    }
+};
+
+/* ====================
+   CREATOR ANALYTICS & DAILY POST PERFORMANCE
+==================== */
+function timestampMillis(value) {
+    if (!value) return 0;
+    if (typeof value.toMillis === "function") return value.toMillis();
+    if (typeof value.toDate === "function") return value.toDate().getTime();
+    if (typeof value.seconds === "number") return value.seconds * 1000;
+    if (typeof value === "number") return value;
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function dayKey(value) {
+    const millis = timestampMillis(value);
+    if (!millis) return "Unknown date";
+    const date = new Date(millis);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function creatorStats(userId) {
+    const user = allUsers[userId] || {};
+    const posts = allPosts.filter(post => post.userId === userId && post.postType !== "repost" && post.moderationStatus !== "removed");
+    const today = dayKey(Date.now());
+    const dailyMap = new Map();
+    const stats = {
+        userId,
+        user,
+        posts,
+        postsCount: posts.length,
+        postsToday: 0,
+        followers: Array.isArray(user.followers) ? user.followers.length : Math.max(0, Number(user.followerCount) || 0),
+        views: 0,
+        likes: 0,
+        comments: 0,
+        earnings: 0,
+        daily: []
+    };
+    posts.forEach(post => {
+        const key = dayKey(post.timestamp);
+        if (key === today) stats.postsToday++;
+        const day = dailyMap.get(key) || { key, posts: 0, views: 0, likes: 0, comments: 0, earnings: 0 };
+        day.posts++;
+        day.views += Number(post.views) || 0;
+        day.likes += Number(post.likes) || 0;
+        day.comments += Number(post.commentCount) || 0;
+        day.earnings += Number(post.earning) || 0;
+        dailyMap.set(key, day);
+        stats.views += Number(post.views) || 0;
+        stats.likes += Number(post.likes) || 0;
+        stats.comments += Number(post.commentCount) || 0;
+        stats.earnings += Number(post.earning) || 0;
+    });
+    stats.daily = Array.from(dailyMap.values()).sort((a, b) => b.key.localeCompare(a.key));
+    return stats;
+}
+
+window.renderCreatorAnalytics = () => {
+    const tbody = document.getElementById("creators-tbody");
+    if (!tbody) return;
+    const search = (document.getElementById("creator-search")?.value || "").toLowerCase().trim();
+    const creatorIds = [...new Set(allPosts.filter(post => post.userId && post.postType !== "repost").map(post => post.userId))];
+    const creators = creatorIds.map(creatorStats).filter(stats => {
+        const user = stats.user;
+        return `${stats.userId} ${user.username || ""} ${user.email || ""}`.toLowerCase().includes(search);
+    }).sort((a, b) => b.earnings - a.earnings || b.views - a.views || b.postsCount - a.postsCount);
+
+    if (!creators.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:40px;color:#94a3b8;">No creator performance found.</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = creators.map(stats => `<tr>
+        <td><strong>${escapeHtml(stats.user.username || stats.posts[0]?.username || "Creator")}</strong><br><small>${escapeHtml(stats.user.email || stats.userId)}</small></td>
+        <td><strong>${stats.followers.toLocaleString()}</strong></td>
+        <td><strong>${stats.postsCount.toLocaleString()}</strong><br><small>${stats.postsToday} published today</small></td>
+        <td><strong>${stats.views.toLocaleString()} views</strong><br><small>${stats.likes.toLocaleString()} likes · ${stats.comments.toLocaleString()} comments</small></td>
+        <td style="font-weight:700;color:#10b981;">$${stats.earnings.toFixed(2)}</td>
+        <td><button class="btn btn-primary" onclick="openCreatorPerformance('${stats.userId}')"><i class="fas fa-calendar-days"></i> View daily</button></td>
+    </tr>`).join("");
+};
+
+window.openCreatorPerformance = userId => {
+    const stats = creatorStats(userId);
+    const creatorName = stats.user.username || stats.posts[0]?.username || "Creator";
+    document.getElementById("creator-performance-title").innerHTML = `<i class="fas fa-chart-column" style="color:#ff6a00;"></i> ${escapeHtml(creatorName)} Performance`;
+    document.getElementById("creator-performance-summary").innerHTML = `
+        <div class="performance-metric"><span>Followers</span><strong>${stats.followers.toLocaleString()}</strong></div>
+        <div class="performance-metric"><span>Posts</span><strong>${stats.postsCount.toLocaleString()}</strong></div>
+        <div class="performance-metric"><span>Views</span><strong>${stats.views.toLocaleString()}</strong></div>
+        <div class="performance-metric"><span>Engagement</span><strong>${(stats.likes + stats.comments).toLocaleString()}</strong></div>
+        <div class="performance-metric"><span>Post earnings</span><strong>$${stats.earnings.toFixed(2)}</strong></div>`;
+
+    const dailyBody = document.getElementById("creator-daily-tbody");
+    dailyBody.innerHTML = stats.daily.length ? stats.daily.map(day => `<tr>
+        <td><strong>${escapeHtml(day.key)}</strong></td><td>${day.posts}</td><td>${day.views.toLocaleString()}</td><td>${day.likes.toLocaleString()}</td><td>${day.comments.toLocaleString()}</td><td style="font-weight:700;color:#10b981;">$${day.earnings.toFixed(2)}</td>
+    </tr>`).join("") : `<tr><td colspan="6" style="text-align:center;padding:25px;color:#94a3b8;">No published posts.</td></tr>`;
+
+    const postContainer = document.getElementById("creator-performance-posts");
+    const sortedPosts = stats.posts.slice().sort((a, b) => timestampMillis(b.timestamp) - timestampMillis(a.timestamp));
+    postContainer.innerHTML = sortedPosts.length ? sortedPosts.map(post => `
+        <div class="post-inspect-card">
+            <div class="post-inspect-thumb"><i class="fas ${post.videoUrl ? "fa-play" : post.imageUrl || post.imageBase64 ? "fa-image" : "fa-file-lines"}"></i></div>
+            <div class="post-inspect-info">
+                <div class="post-inspect-caption">${escapeHtml(post.content || "Untitled post")}</div>
+                <div class="post-inspect-stats">
+                    <span>${escapeHtml(dayKey(post.timestamp))}</span>
+                    <span><i class="fas fa-eye"></i> ${(Number(post.views) || 0).toLocaleString()}</span>
+                    <span><i class="fas fa-heart"></i> ${(Number(post.likes) || 0).toLocaleString()}</span>
+                    <span><i class="fas fa-comment"></i> ${(Number(post.commentCount) || 0).toLocaleString()}</span>
+                    <strong style="color:#10b981;">$${Number(post.earning || 0).toFixed(2)}</strong>
+                </div>
+            </div>
+            <button class="btn btn-primary" onclick="openPayoutModal('${post.id}','${userId}')"><i class="fas fa-dollar-sign"></i> Reward</button>
+        </div>`).join("") : `<div style="padding:25px;text-align:center;color:#94a3b8;">No posts found.</div>`;
+    document.getElementById("creator-performance-modal").classList.add("active");
 };
 
 /* ====================
@@ -1060,6 +1475,7 @@ function loadPosts() {
         document.getElementById("total-likes-breakdown").innerHTML = `<span class="real"><i class="fas fa-check"></i> ${totalRealLikes.toLocaleString()} Real</span> • <span class="boost"><i class="fas fa-bolt"></i> ${totalBoostedLikes.toLocaleString()} Boosted</span>`;
 
         computeEligibleCreators();
+        renderCreatorAnalytics();
     });
 }
 
@@ -1244,7 +1660,7 @@ window.openDetails = (type, id) => {
     if(type === 'user') {
         data = allUsers[id];
         title = "User Profile";
-        actionBtnContainer.innerHTML = `<button class="btn btn-primary" onclick="openBalanceModal('${id}')"><i class="fas fa-edit"></i> Edit Balance</button>`;
+        actionBtnContainer.innerHTML = `<button class="btn btn-primary" onclick="openBalanceModal('${id}')"><i class="fas fa-edit"></i> Edit Balance</button>${moderationButtons(id, false)}`;
     } else if (type === 'withdrawal') {
         data = allWithdrawals[id];
         title = "Withdrawal Details";
@@ -1313,6 +1729,8 @@ window.updateBalance = async () => {
 window.openPayoutModal = (postId, userId) => {
     window.currentPostId = postId;
     window.currentPostUserId = userId;
+    const post = allPosts.find(item => item.id === postId);
+    document.getElementById("post-earnings").value = post ? Number(post.earning || 0).toFixed(2) : "";
     document.getElementById("payout-modal").classList.add("active");
 };
 
@@ -1324,16 +1742,46 @@ window.assignPostEarning = async () => {
     if (!postId || !userId || isNaN(amount) || amount < 0) return alert("Invalid amount");
 
     try {
-        await updateDoc(doc(db, "posts", postId), { earning: amount, paid: true, payoutDate: serverTimestamp() });
-        await updateDoc(doc(db, "users", userId), { balance: increment(amount), updatedAt: serverTimestamp() });
+        const postRef = doc(db, "posts", postId);
+        const postSnapshot = await getDoc(postRef);
+        if (!postSnapshot.exists()) return alert("Post not found.");
+        const previousAmount = Number(postSnapshot.data().earning) || 0;
+        const adjustment = amount - previousAmount;
+        const batch = writeBatch(db);
+        batch.update(postRef, {
+            earning: amount,
+            paid: amount > 0,
+            payoutDate: serverTimestamp()
+        });
+        if (adjustment !== 0) {
+            batch.update(doc(db, "users", userId), {
+                balance: increment(adjustment),
+                updatedAt: serverTimestamp()
+            });
+            batch.set(doc(collection(db, "transactions")), {
+                type: "post_reward_adjustment",
+                userId,
+                postId,
+                previousAmount,
+                finalAmount: amount,
+                amount: adjustment,
+                status: "completed",
+                timestamp: serverTimestamp(),
+                adjustedBy: currentUser.uid
+            });
+        }
+        await batch.commit();
         closeModal("payout-modal");
         document.getElementById("post-earnings").value = '';
-    } catch (e) { alert("Failed to save."); }
+    } catch (e) {
+        console.error("Could not assign post earnings:", e);
+        alert("Failed to save.");
+    }
 };
 
 window.switchTab = (tab) => {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('#view-users, #view-rewards, #view-withdrawals, #view-deposits, #view-posts, #view-tips, #view-reports').forEach(c => {
+    document.querySelectorAll('#view-users, #view-creators, #view-appeals, #view-rewards, #view-withdrawals, #view-deposits, #view-posts, #view-tips, #view-reports').forEach(c => {
         if (c) c.style.display = 'none';
     });
     

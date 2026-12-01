@@ -1141,7 +1141,8 @@ async function checkRedirectResult() {
                     email: result.user.email,
                     inviteCode: result.user.uid.substring(0, 6),
                     createdAt: Date.now(),
-                    provider: 'google'
+                    provider: 'google',
+                    accountStatus: 'active'
                 });
             }
             
@@ -1180,7 +1181,8 @@ window.signUpWithGoogle = async () => {
                 inviteCode: user.uid.substring(0, 6),
                 createdAt: Date.now(),
                 provider: 'google',
-                photoURL: user.photoURL || null
+                photoURL: user.photoURL || null,
+                accountStatus: 'active'
             });
         }
         
@@ -1297,7 +1299,8 @@ form.addEventListener("submit", async (e) => {
             email: email,
             inviteCode: user.uid.substring(0, 6),
             createdAt: Date.now(),
-            provider: 'email'
+            provider: 'email',
+            accountStatus: 'active'
         });
         
         await sendEmailVerification(user);

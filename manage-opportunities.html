@@ -194,7 +194,8 @@ body{background:var(--cc-soft, #f5f5f5);min-height:100vh;padding:20px;}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, collection, query, where, onSnapshot, doc, getDoc, updateDoc, serverTimestamp, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -214,9 +215,14 @@ let allOpportunities = [];
 let applicationsData = {}; // Store application stats by opportunityId
 let currentFilter = 'all';
 
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
     if (!user) {
         window.location.href = "login.html";
+        return;
+    }
+    const userSnapshot = await getDoc(doc(db, "users", user.uid));
+    if (userSnapshot.exists() && normalizeAccountStatus(userSnapshot.data()) !== "active") {
+        window.location.replace(accountStatusUrl(userSnapshot.data()));
         return;
     }
     currentUser = user;

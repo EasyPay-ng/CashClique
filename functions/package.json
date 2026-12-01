@@ -1,6 +1,6 @@
 {
   "name": "cashclique-functions",
-  "description": "Cloud Functions for CashClique: push notifications and the watermarked media download proxy",
+  "description": "Cloud Functions for CashClique: notifications, account moderation, and the media download proxy",
   "private": true,
   "main": "index.js",
   "engines": {

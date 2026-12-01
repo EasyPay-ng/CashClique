@@ -293,6 +293,7 @@ CashClique
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, sendPasswordResetEmail, deleteUser } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, updateDoc, setDoc, deleteDoc, collection, query, where, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -338,6 +339,10 @@ async function loadUserData() {
         
         if (userSnap.exists()) {
             userData = userSnap.data();
+            if (normalizeAccountStatus(userData) !== "active") {
+                window.location.replace(accountStatusUrl(userData));
+                return;
+            }
             
             // Set text fields
             document.getElementById('username').value = userData.username || '';
