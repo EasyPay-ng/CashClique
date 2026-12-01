@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="js/theme.js">
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Account Status | CashClique</title>
+<link rel="icon" href="https://res.cloudinary.com/dq7fpxfbc/image/upload/v1772726030/logo2_drw2fc.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Poppins',sans-serif}
+body{min-height:100vh;background:linear-gradient(145deg,var(--cc-soft,#fff7ed),var(--cc-surface,#f8fafc));color:var(--cc-ink,#172033);display:grid;place-items:center;padding:24px}
+.status-shell{width:min(660px,100%)}
+.brand{display:flex;justify-content:center;align-items:center;gap:10px;margin-bottom:18px;color:#d95600;font-weight:700;font-size:18px}.brand img{width:42px;height:42px;border-radius:12px;object-fit:cover}
+.status-card{background:var(--cc-surface,#fff);border:1px solid var(--cc-border,#e2e8f0);border-radius:24px;box-shadow:0 24px 70px rgba(15,23,42,.12);padding:34px}
+.status-icon{width:76px;height:76px;border-radius:22px;display:grid;place-items:center;font-size:31px;margin-bottom:20px;background:#fff7ed;color:#ea580c}.status-icon.banned{background:#fef2f2;color:#dc2626}.status-icon.deactivated{background:#f1f5f9;color:#475569}
+h1{font-size:27px;line-height:1.2;margin-bottom:9px}.lead{font-size:14px;line-height:1.7;color:var(--cc-muted,#64748b)}
+.status-meta{margin:22px 0;background:var(--cc-soft,#f8fafc);border:1px solid var(--cc-border,#e2e8f0);border-radius:14px;padding:15px 17px}.meta-label{font-size:11px;color:var(--cc-muted,#64748b);text-transform:uppercase;font-weight:700;letter-spacing:.08em}.meta-value{font-size:14px;font-weight:600;margin-top:5px;white-space:pre-wrap;word-break:break-word}
+.appeal-panel{display:none;border-top:1px solid var(--cc-border,#e2e8f0);padding-top:23px;margin-top:22px}.appeal-panel.active{display:block}.appeal-panel h2{font-size:18px;margin-bottom:6px}.appeal-panel p{font-size:12.5px;color:var(--cc-muted,#64748b);line-height:1.6;margin-bottom:13px}
+textarea{width:100%;min-height:130px;resize:vertical;border:1.5px solid var(--cc-border,#cbd5e1);background:var(--cc-surface,#fff);color:var(--cc-ink,#172033);border-radius:13px;padding:13px 14px;font:inherit;font-size:13px;outline:none}textarea:focus{border-color:#ff6a00;box-shadow:0 0 0 4px rgba(255,106,0,.1)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.btn{border:none;border-radius:11px;padding:11px 17px;font-weight:600;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}.btn-primary{background:#ff6a00;color:#fff}.btn-primary:disabled{opacity:.55;cursor:wait}.btn-secondary{background:var(--cc-soft,#f1f5f9);color:var(--cc-ink,#334155)}
+.appeal-state{display:none;background:#ecfdf5;border:1px solid #a7f3d0;color:#166534;border-radius:13px;padding:14px;margin-top:14px;font-size:13px;line-height:1.55}.appeal-state.show{display:block}.message{min-height:20px;color:#dc2626;font-size:12px;margin-top:9px}
+.loading{text-align:center;padding:30px;color:var(--cc-muted,#64748b)}.loading i{color:#ff6a00;font-size:28px;margin-bottom:11px}
+@media(max-width:560px){body{padding:13px}.status-card{padding:25px 20px;border-radius:19px}h1{font-size:23px}.actions .btn{width:100%}}
+</style>
+<link rel="stylesheet" href="assets/theme.css">
+</head>
+<body>
+<main class="status-shell">
+  <div class="brand"><img src="https://res.cloudinary.com/dq7fpxfbc/image/upload/v1772726030/logo2_drw2fc.jpg" alt="CashClique"> CashClique</div>
+  <section class="status-card">
+    <div id="loading" class="loading"><i class="fas fa-spinner fa-spin"></i><div>Checking your account status…</div></div>
+    <div id="status-content" hidden>
+      <div class="status-icon" id="status-icon"><i class="fas fa-user-clock"></i></div>
+      <h1 id="status-title">Account suspended</h1>
+      <p class="lead" id="status-description"></p>
+      <div class="status-meta" id="reason-card">
+        <div class="meta-label">Reason from the review team</div>
+        <div class="meta-value" id="status-reason">No reason was provided.</div>
+      </div>
+
+      <div class="appeal-panel" id="appeal-panel">
+        <h2>Appeal this suspension</h2>
+        <p>Explain why the suspension should be reviewed. Include useful context; duplicate pending appeals are not accepted.</p>
+        <textarea id="appeal-message" maxlength="1200" placeholder="Tell the review team what happened (at least 20 characters)…"></textarea>
+        <div class="message" id="form-message"></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="appeal-button"><i class="fas fa-paper-plane"></i> Submit appeal</button>
+          <button class="btn btn-secondary" id="logout-button"><i class="fas fa-sign-out-alt"></i> Sign out</button>
+        </div>
+        <div class="appeal-state" id="appeal-state"><strong><i class="fas fa-circle-check"></i> Appeal submitted</strong><br>Your appeal is pending review. This page will update automatically if access is restored.</div>
+      </div>
+
+      <div class="actions" id="restricted-actions">
+        <button class="btn btn-secondary" id="restricted-logout"><i class="fas fa-sign-out-alt"></i> Sign out</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, doc, onSnapshot, collection, addDoc, getDocs, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { normalizeAccountStatus } from "./js/account-status.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
+  authDomain: "cashclique-31718.firebaseapp.com",
+  projectId: "cashclique-31718",
+  storageBucket: "cashclique-31718.firebasestorage.app",
+  messagingSenderId: "1064282591269",
+  appId: "1:1064282591269:web:17fbaf9b683d5b0dfbafcc"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+let currentUser = null;
+let currentUserData = {};
+let currentStatus = "active";
+let hasPendingAppeal = false;
+
+const statusCopy = {
+  suspended: {
+    title: "Your account is suspended",
+    description: "Access to CashClique features is temporarily paused. You can ask the review team to reconsider this decision below.",
+    icon: "fa-user-clock"
+  },
+  banned: {
+    title: "Your account has been banned",
+    description: "This account can no longer use CashClique. If you believe this is an error, contact CashClique support from your registered email address.",
+    icon: "fa-ban"
+  },
+  deactivated: {
+    title: "Your account is deactivated",
+    description: "This account has been taken offline. Contact CashClique support if you need help restoring access.",
+    icon: "fa-user-slash"
+  }
+};
+
+function renderStatus(data) {
+  currentUserData = data || {};
+  currentStatus = normalizeAccountStatus(currentUserData);
+  if (currentStatus === "active") {
+    window.location.replace("dashboard.html");
+    return;
+  }
+
+  const copy = statusCopy[currentStatus] || statusCopy.suspended;
+  document.getElementById("loading").hidden = true;
+  document.getElementById("status-content").hidden = false;
+  document.getElementById("status-title").textContent = copy.title;
+  document.getElementById("status-description").textContent = copy.description;
+  document.getElementById("status-reason").textContent = currentUserData.accountStatusReason || "No reason was provided.";
+  const icon = document.getElementById("status-icon");
+  icon.className = `status-icon ${currentStatus}`;
+  icon.innerHTML = `<i class="fas ${copy.icon}"></i>`;
+
+  const isSuspended = currentStatus === "suspended";
+  document.getElementById("appeal-panel").classList.toggle("active", isSuspended);
+  document.getElementById("restricted-actions").style.display = isSuspended ? "none" : "flex";
+  if (isSuspended) refreshAppealState();
+}
+
+async function refreshAppealState() {
+  if (!currentUser) return;
+  try {
+    const snapshot = await getDocs(query(collection(db, "accountAppeals"), where("userId", "==", currentUser.uid)));
+    hasPendingAppeal = snapshot.docs.some(item => (item.data().status || "pending") === "pending");
+    document.getElementById("appeal-state").classList.toggle("show", hasPendingAppeal);
+    document.getElementById("appeal-message").disabled = hasPendingAppeal;
+    document.getElementById("appeal-button").disabled = hasPendingAppeal;
+  } catch (error) {
+    console.warn("Could not load appeal status:", error);
+  }
+}
+
+onAuthStateChanged(auth, user => {
+  if (!user) {
+    window.location.replace("login.html");
+    return;
+  }
+  currentUser = user;
+  onSnapshot(doc(db, "users", user.uid), snapshot => {
+    renderStatus(snapshot.exists() ? snapshot.data() : {});
+  }, error => {
+    console.error("Could not read account status:", error);
+    document.getElementById("loading").innerHTML = "Account status could not be loaded. Please try again.";
+  });
+});
+
+document.getElementById("appeal-button").addEventListener("click", async () => {
+  const button = document.getElementById("appeal-button");
+  const messageEl = document.getElementById("form-message");
+  const message = document.getElementById("appeal-message").value.trim();
+  messageEl.textContent = "";
+  if (currentStatus !== "suspended") return;
+  if (hasPendingAppeal) return messageEl.textContent = "You already have an appeal pending review.";
+  if (message.length < 20) return messageEl.textContent = "Please provide at least 20 characters so the team can review your appeal.";
+
+  button.disabled = true;
+  button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting…';
+  try {
+    await addDoc(collection(db, "accountAppeals"), {
+      userId: currentUser.uid,
+      userEmail: currentUser.email || currentUserData.email || "",
+      username: currentUserData.username || currentUser.displayName || "Member",
+      message,
+      accountStatus: currentStatus,
+      status: "pending",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    hasPendingAppeal = true;
+    document.getElementById("appeal-state").classList.add("show");
+    document.getElementById("appeal-message").disabled = true;
+  } catch (error) {
+    console.error("Could not submit appeal:", error);
+    messageEl.textContent = "Your appeal could not be submitted. Please try again.";
+    button.disabled = false;
+  } finally {
+    button.innerHTML = '<i class="fas fa-paper-plane"></i> Submit appeal';
+  }
+});
+
+async function logout() {
+  await signOut(auth);
+  window.location.replace("login.html");
+}
+document.getElementById("logout-button").addEventListener("click", logout);
+document.getElementById("restricted-logout").addEventListener("click", logout);
+</script>
+</body>
+</html>

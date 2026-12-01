@@ -6,7 +6,7 @@
  * a pool of candidate posts instead:
  *
  *   score = (engagement floor + likes/comments/views) x time decay
- *           x media boost x follow boost x category affinity x creator lift
+ *           x media boost x follow boost x category affinity x follower lift
  *           x seen penalty x stable jitter
  *
  * The decay is a gentle power law rather than an exponential half-life: old
@@ -34,6 +34,15 @@ export const ALGO = {
         affinity: 1.08,      // categories you keep liking
         smallCreator: 1.12,  // creators with few posts in the pool (max posts: 2)
         highEngagement: 1.25 // posts with high likes, views or comments pushed more on FYP
+    },
+    /**
+     * Established creators receive a bounded lift based on their real follower
+     * count. The logarithmic curve rewards audience growth without allowing a
+     * very large account to permanently drown out relevance and engagement.
+     */
+    followers: {
+        logStep: 0.1,
+        maxBoost: 1.5
     },
     seenPenalty: 0.55,       // already viewed: push down, never drop
     jitter: 0.16,            // +/- 8% stable shuffle per session salt
@@ -93,6 +102,18 @@ export function freshnessFactor(post, now = Date.now()) {
     return Math.pow(ageHours + 2, -ALGO.decayRate);
 }
 
+/**
+ * Convert a creator's follower count into a conservative ranking multiplier.
+ * 0 followers = 1.00, 9 = 1.10, 99 = 1.20, 999 = 1.30; the lift caps at 1.50.
+ */
+export function followerBoost(followerCount) {
+    const count = Math.max(0, Number(followerCount) || 0);
+    return Math.min(
+        ALGO.followers.maxBoost,
+        1 + Math.log10(count + 1) * ALGO.followers.logStep
+    );
+}
+
 export function scorePost(post, options = {}) {
     const {
         now = Date.now(),
@@ -114,6 +135,7 @@ export function scorePost(post, options = {}) {
     if (selfId && post.userId === selfId) score *= ALGO.boosts.own;
     if (affinity.includes(post.category)) score *= ALGO.boosts.affinity;
     if (post.smallCreator) score *= ALGO.boosts.smallCreator;
+    score *= followerBoost(post.creatorFollowers ?? post.followerCount ?? 0);
     if (post.hasViewed) score *= ALGO.seenPenalty;
 
     // Push posts with high amounts of likes, views or comments on FYP
@@ -328,6 +350,7 @@ export function recommendScore(post, options = {}) {
     if (post.hasViewed) score *= 0.32;
     else score *= 1.22;
     if (post.smallCreator) score *= ALGO.boosts.smallCreator;
+    score *= followerBoost(post.creatorFollowers ?? post.followerCount ?? 0);
     if (jitter) score *= 1 + (stableNoise(post.id || "", salt + ":rec") - 0.5) * 0.14;
     return score;
 }

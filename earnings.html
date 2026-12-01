@@ -49,6 +49,16 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
 .stat-value.red{color:#ef4444;}
 .stat-value.orange{color:#f59e0b;}
 
+/* Top earning post */
+.top-earning-card{margin:20px;background:linear-gradient(135deg,#1e293b,#0f172a);color:white;border-radius:18px;padding:22px;display:none;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;box-shadow:0 14px 35px rgba(15,23,42,.22);}
+.top-earning-card.show{display:grid;}
+.top-earning-icon{width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#ff8a33,#ff6a00);font-size:24px;box-shadow:0 8px 18px rgba(255,106,0,.3);}
+.top-earning-label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#fdba74;font-weight:700;}
+.top-earning-title{font-size:17px;font-weight:700;margin:4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:560px;}
+.top-earning-meta{font-size:12px;color:#cbd5e1;}
+.top-earning-amount{text-align:right;font-size:27px;font-weight:700;color:#86efac;}
+.top-earning-card button{margin-top:6px;background:transparent;border:0;color:#fdba74;font:inherit;font-size:11px;font-weight:600;cursor:pointer;}
+
 /* Tabs */
 .tabs{display:flex;background:var(--cc-surface, #f8fafc);padding:6px;margin:20px;border-radius:12px;flex-wrap:wrap;}
 .tab{flex:1;padding:12px;background:transparent;border:none;font-size:13.5px;font-weight:600;color:var(--cc-muted, #64748b);cursor:pointer;transition:0.3s;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:8px;min-width:120px;}
@@ -197,6 +207,9 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
   .mobile-label{display:inline-block;font-weight:600;color:var(--cc-muted, #64748b);margin-right:5px;width:70px;}
   .action-btn{width:100%;justify-content:center;}
   .network-selector{grid-template-columns:1fr;}
+  .top-earning-card{grid-template-columns:auto 1fr;margin:15px;padding:17px;}
+  .top-earning-amount{grid-column:1/-1;text-align:left;padding-left:74px;}
+  .top-earning-title{max-width:calc(100vw - 155px);}
 }
 @media(min-width:901px){.mobile-label{display:none;}}
 </style>
@@ -217,6 +230,7 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
     <a href="dashboard.html?feed=following"><i class="fas fa-user-group"></i> Following</a>
     <a href="my-content.html"><i class="fas fa-file-alt"></i> My Content</a>
     <a href="earnings.html" class="active"><i class="fas fa-wallet"></i> Wallet</a>
+    <a href="earnings.html?tab=revenue"><i class="fas fa-ranking-star"></i> Post Earnings</a>
     <a href="opportunities.html"><i class="fas fa-fire"></i> Opportunities</a>
     <a href="boost.html"><i class="fas fa-rocket"></i> Boost Profile</a>
     <a href="post.html"><i class="fas fa-plus-circle"></i> Create Post</a>
@@ -241,7 +255,7 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
     </div>
     <div class="stat-card">
       <i class="fas fa-file-invoice-dollar stat-icon"></i>
-      <div class="stat-label">Post Revenue</div>
+      <div class="stat-label">Post Earnings</div>
       <div class="stat-value green" id="total-revenue">$0.00</div>
     </div>
     <div class="stat-card">
@@ -264,6 +278,9 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
     <button class="action-btn btn-withdraw" id="withdraw-btn" onclick="openWithdrawOverlay()">
       <i class="fas fa-building-columns"></i> Withdraw Earnings
     </button>
+    <button class="action-btn btn-deposit" onclick="openPostEarnings()">
+      <i class="fas fa-ranking-star"></i> View Post Earnings
+    </button>
   </div>
 
   <!-- Tabs -->
@@ -271,7 +288,7 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
     <button class="tab active" onclick="switchTab('deposits', this)"><i class="fas fa-arrow-down"></i> Deposits</button>
     <button class="tab" onclick="switchTab('withdrawals', this)"><i class="fas fa-arrow-up"></i> Withdrawals</button>
     <button class="tab" onclick="switchTab('tips', this)"><i class="fas fa-hand-holding-dollar"></i> Tips</button>
-    <button class="tab" onclick="switchTab('revenue', this)"><i class="fas fa-chart-line"></i> Post Revenue</button>
+    <button class="tab" data-wallet-tab="revenue" onclick="switchTab('revenue', this)"><i class="fas fa-ranking-star"></i> Post Earnings</button>
   </div>
   
   <!-- DEPOSITS TABLE -->
@@ -307,8 +324,18 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
     <div id="tips-content"><div class="loading"><i class="fas fa-spinner"></i><br>Loading tips...</div></div>
   </div>
   
-  <!-- REVENUE TABLE -->
+  <!-- POST EARNINGS: TOP POST + PER-POST BREAKDOWN -->
   <div class="table-container" id="revenue-table" style="display:none;">
+  <div class="top-earning-card" id="top-earning-card">
+    <div class="top-earning-icon"><i class="fas fa-trophy"></i></div>
+    <div>
+      <div class="top-earning-label">Top earning post</div>
+      <div class="top-earning-title" id="top-earning-title">No earnings yet</div>
+      <div class="top-earning-meta" id="top-earning-meta">Your highest-paid post will appear here.</div>
+      <button type="button" id="top-earning-link"><i class="fas fa-arrow-up-right-from-square"></i> View post</button>
+    </div>
+    <div class="top-earning-amount" id="top-earning-amount">$0.00</div>
+  </div>
     <div class="table-header-row grid-layout">
       <div>Post</div>
       <div>Revenue</div>
@@ -563,6 +590,7 @@ body{background:var(--cc-soft, #f5f6f8);min-height:100vh;padding:0;color:var(--c
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp, addDoc, increment, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -620,6 +648,11 @@ let selectedNetwork = '';
 
 onAuthStateChanged(auth, async (user) => {
     if (!user) return window.location.href = "login.html";
+    const userSnapshot = await getDoc(doc(db, "users", user.uid));
+    if (userSnapshot.exists() && normalizeAccountStatus(userSnapshot.data()) !== "active") {
+        window.location.replace(accountStatusUrl(userSnapshot.data()));
+        return;
+    }
     currentUser = user;
     
     loadUserBalance();
@@ -1072,40 +1105,75 @@ function loadTips() {
     });
 }
 
-// 4. REVENUE
+// 4. POST EARNINGS — highest earning first, including $0 posts so creators
+// can see exactly how much every authored post has made.
+function escapeHtml(value) {
+    return String(value || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
 function loadRevenue() {
     const q = query(collection(db, "posts"), where("userId", "==", currentUser.uid));
     onSnapshot(q, (snapshot) => {
         const content = document.getElementById('revenue-content');
-        const docs = sortDocs(snapshot.docs.filter(d => d.data().postType !== "repost" && (d.data().earning || 0) > 0));
-        let tRev = 0;
+        const docs = snapshot.docs
+            .filter(d => d.data().postType !== "repost")
+            .sort((a, b) => {
+                const earningDifference = (Number(b.data().earning) || 0) - (Number(a.data().earning) || 0);
+                if (earningDifference) return earningDifference;
+                const timeA = a.data().timestamp?.seconds || 0;
+                const timeB = b.data().timestamp?.seconds || 0;
+                return timeB - timeA;
+            });
+        const topCard = document.getElementById('top-earning-card');
+        let totalRevenue = 0;
 
         if (docs.length === 0) {
-            content.innerHTML = `<div class="empty-state"><div class="empty-icon"><i class="fas fa-chart-line"></i></div><h3>No post revenue yet</h3></div>`;
+            topCard.classList.remove('show');
+            content.innerHTML = `<div class="empty-state"><div class="empty-icon"><i class="fas fa-chart-line"></i></div><h3>No authored posts yet</h3><p>Create a post to start tracking per-post earnings.</p></div>`;
             document.getElementById('total-revenue').textContent = '$0.00';
             return;
         }
 
-        let html = '';
-        docs.forEach(doc => {
-            const post = doc.data();
-            tRev += post.earning || 0;
-            html += `
-                <div class="table-row grid-layout">
+        const topDoc = docs[0];
+        const topPost = topDoc.data();
+        const topAmount = Number(topPost.earning) || 0;
+        const topCaption = String(topPost.content || "Untitled post").trim() || "Untitled post";
+        document.getElementById('top-earning-title').textContent = topCaption;
+        document.getElementById('top-earning-amount').textContent = `$${topAmount.toFixed(2)}`;
+        document.getElementById('top-earning-meta').textContent = `${Number(topPost.views || 0).toLocaleString()} views · ${Number(topPost.likes || 0).toLocaleString()} likes · ${Number(topPost.commentCount || 0).toLocaleString()} comments`;
+        document.getElementById('top-earning-link').onclick = () => window.location.href = `post-view.html?postId=${encodeURIComponent(topDoc.id)}`;
+        topCard.classList.add('show');
+
+        const html = docs.map(postDoc => {
+            const post = postDoc.data();
+            const earning = Number(post.earning) || 0;
+            totalRevenue += earning;
+            const caption = String(post.content || "Untitled post").trim() || "Untitled post";
+            const compactCaption = caption.length > 45 ? `${caption.substring(0, 45)}…` : caption;
+            return `
+                <div class="table-row grid-layout" role="link" tabindex="0" onclick="window.location.href='post-view.html?postId=${encodeURIComponent(postDoc.id)}'">
                     <div class="transaction-type">
                         <div class="type-icon revenue"><i class="fas fa-file-alt"></i></div>
                         <div class="type-info">
-                            <div class="type-title">${(post.content||'').substring(0, 25)}...</div>
-                            <div class="type-subtitle">Post Earnings</div>
+                            <div class="type-title">${escapeHtml(compactCaption)}</div>
+                            <div class="type-subtitle">${Number(post.views || 0).toLocaleString()} views · ${Number(post.commentCount || 0).toLocaleString()} comments</div>
                         </div>
                     </div>
-                    <div class="amount credit"><span class="mobile-label">Revenue:</span>+$${(post.earning||0).toFixed(2)}</div>
-                    <div><span class="mobile-label">Likes:</span><i class="fas fa-heart" style="color:#ef4444;"></i> ${post.likes||0}</div>
-                    <div class="date-time"><span class="mobile-label">Date Paid:</span>${formatDate(post.payoutDate || post.timestamp)}</div>
+                    <div class="amount credit"><span class="mobile-label">Earned:</span>$${earning.toFixed(2)}</div>
+                    <div><span class="mobile-label">Likes:</span><i class="fas fa-heart" style="color:#ef4444;"></i> ${Number(post.likes || 0).toLocaleString()}</div>
+                    <div class="date-time"><span class="mobile-label">Paid:</span>${earning > 0 ? formatDate(post.payoutDate || post.timestamp) : 'Not rewarded yet'}</div>
                 </div>`;
-        });
+        }).join('');
         content.innerHTML = html;
-        document.getElementById('total-revenue').textContent = `$${tRev.toFixed(2)}`;
+        document.getElementById('total-revenue').textContent = `$${totalRevenue.toFixed(2)}`;
+    }, error => {
+        console.error("Could not load post earnings:", error);
+        document.getElementById('revenue-content').innerHTML = `<div class="empty-state"><h3>Post earnings could not be loaded</h3><p>Please try again.</p></div>`;
     });
 }
 
@@ -1173,6 +1241,16 @@ window.switchTab = function(tab, el) {
         document.getElementById(`${id}-table`).style.display = (id === tab) ? 'block' : 'none';
     });
 };
+window.openPostEarnings = function() {
+    const tab = document.querySelector('[data-wallet-tab="revenue"]');
+    if (tab) window.switchTab('revenue', tab);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', 'revenue');
+    window.history.replaceState({}, '', url);
+};
+if (new URLSearchParams(window.location.search).get('tab') === 'revenue') {
+    window.openPostEarnings();
+}
 window.toggleMenu = () => document.getElementById('sidebar').classList.toggle('active');
 document.getElementById('logout').onclick = async () => { await signOut(auth); window.location.href = "login.html"; };
 </script>

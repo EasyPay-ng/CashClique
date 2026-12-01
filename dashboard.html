@@ -165,9 +165,11 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 .comment-time{font-size:11px;color:var(--cc-muted, #94a3b8);}
 .comment-text{color:var(--cc-muted, #475569);font-size:13px;line-height:1.5;word-wrap:break-word;}
 .comment-reply-to{font-size:12px;color:#ff6a00;margin-bottom:4px;display:flex;align-items:center;gap:4px;}
-.comment-actions{display:flex;gap:12px;margin-top:6px;}
+.comment-actions{display:flex;gap:12px;margin-top:6px;flex-wrap:wrap;}
 .comment-action{font-size:12px;color:var(--cc-muted, #64748b);cursor:pointer;transition:0.2s;display:flex;align-items:center;gap:4px;}
 .comment-action:hover{color:#ff6a00;}
+.comment-action.comment-delete:hover{color:#ef4444;}
+.comment-edited{font-size:10px;color:var(--cc-muted, #94a3b8);font-style:italic;}
 .comment-input-area{display:flex;flex-direction:column;gap:10px;margin-top:15px;padding-top:15px;border-top:1px solid var(--cc-border, #e2e8f0);}
 .reply-indicator{display:none;align-items:center;gap:8px;padding:8px 12px;background:var(--cc-soft, #fff7ed);border-radius:8px;font-size:12px;color:#ff6a00;}
 .reply-indicator.active{display:flex;}
@@ -406,6 +408,7 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
         <span class="side-label">Earn</span>
         <a href="my-content.html"><i class="fas fa-file-alt"></i> My Content</a>
         <a href="earnings.html"><i class="fas fa-wallet"></i> Wallet</a>
+        <a href="earnings.html?tab=revenue"><i class="fas fa-ranking-star"></i> Post Earnings</a>
         <a href="opportunities.html"><i class="fas fa-fire"></i> Opportunities</a>
         <a href="boost.html"><i class="fas fa-rocket"></i> Boost Profile</a>
         <span class="side-label">Account</span>
@@ -625,7 +628,7 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, updateDoc, collection, query, where, getDocs, onSnapshot, arrayUnion, arrayRemove, orderBy, addDoc, setDoc, increment, serverTimestamp, writeBatch, runTransaction, limit, startAfter } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, arrayUnion, arrayRemove, orderBy, addDoc, setDoc, increment, serverTimestamp, writeBatch, runTransaction, limit, startAfter } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging.js";
 import {
     createWatermarkedJpeg,
@@ -643,6 +646,7 @@ import {
     videoShellHTML
 } from "./js/feed-media.js";
 import { likedCategories, orderDiscoverFeed, orderForFeed, suggestedCreators, timeValue } from "./js/feed-ranking.js";
+import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -678,7 +682,7 @@ async function ensureUserProfile(userId) {
     if (userProfileJobs[userId]) return userProfileJobs[userId];
 
     const job = (async () => {
-        let profile = { username: "", avatar: "", verified: false };
+        let profile = { username: "", avatar: "", verified: false, followerCount: 0 };
         try {
             const snap = await getDoc(doc(db, "users", userId));
             if (snap.exists()) {
@@ -686,7 +690,10 @@ async function ensureUserProfile(userId) {
                 profile = {
                     username: data.username || "",
                     avatar: data.avatar || "",
-                    verified: !!(data.isVerified || data.verified)
+                    verified: !!(data.isVerified || data.verified),
+                    followerCount: Array.isArray(data.followers)
+                        ? data.followers.length
+                        : Math.max(0, Number(data.followerCount) || 0)
                 };
             }
         } catch (error) {
@@ -881,10 +888,20 @@ onAuthStateChanged(auth, async (user) => {
     currentUsername = user.displayName || user.email?.split('@')[0] || "User";
 
     const userRef = doc(db, "users", user.uid);
+    const accessSnapshot = await getDoc(userRef);
+    if (accessSnapshot.exists() && normalizeAccountStatus(accessSnapshot.data()) !== "active") {
+        window.location.replace(accountStatusUrl(accessSnapshot.data()));
+        return;
+    }
+
     let knownFollowing = null;
     onSnapshot(userRef, (snap) => {
         if (!snap.exists()) return;
         const data = snap.data();
+        if (normalizeAccountStatus(data) !== "active") {
+            window.location.replace(accountStatusUrl(data));
+            return;
+        }
         currentUsername = data.username || user.email?.split('@')[0] || "User";
         currentBalance = data.balance || 0;
         followingList = data.following || [];
@@ -1586,6 +1603,9 @@ async function ingestPostDocs(docs) {
             displayUsername,
             userAvatar: authorProfile.avatar || initialAvatar(displayUsername),
             isVerified: !!authorProfile.verified,
+            // Feed ranking uses the authored post creator's real audience size.
+            // Repost wrappers inherit the original creator's follower count.
+            creatorFollowers: Math.max(0, Number(authorProfile.followerCount) || 0),
             category: post.category || "General",
             mediaKind: postMediaKind(post),
             imageSrc: postImageSrc(post),
@@ -2254,7 +2274,7 @@ function postHTML(post, attachedAd = null) {
                         </button>
                     </div>
                     <div class="comment-input-wrapper">
-                        <textarea class="comment-input" id="comment-input-${escapeAttr(postId)}" placeholder="Write a comment..." rows="1"></textarea>
+                        <textarea class="comment-input" id="comment-input-${escapeAttr(postId)}" maxlength="1000" placeholder="Write a comment..." rows="1"></textarea>
                         <button class="comment-submit" onclick="addComment('${escapeAttr(postId)}', '${escapeAttr(post.userId)}')">
                             <i class="fas fa-paper-plane"></i>
                         </button>
@@ -2276,21 +2296,34 @@ function commentHTML(postId, commentId, data, profile) {
         : '';
     const avatar = (profile && profile.avatar) || initialAvatar(data.username || "U");
     const authorHref = `profile.html?uid=${encodeURIComponent(data.userId || '')}`;
+    const isOwner = !!(currentUser && data.userId === currentUser.uid);
+    const ownerActions = isOwner ? `
+        <span class="comment-action" onclick="editComment('${escapeAttr(postId)}', '${escapeAttr(commentId)}')">
+            <i class="fas fa-pen"></i> Edit
+        </span>
+        <span class="comment-action comment-delete" onclick="deleteComment('${escapeAttr(postId)}', '${escapeAttr(commentId)}')">
+            <i class="fas fa-trash"></i> Delete
+        </span>` : '';
+    const commentDate = data.timestamp && typeof data.timestamp.toDate === "function"
+        ? data.timestamp.toDate()
+        : null;
     return `
-        <div class="comment-item ${isReply ? 'replying-to' : ''}" id="comment-${commentId}">
+        <div class="comment-item ${isReply ? 'replying-to' : ''}" id="comment-${escapeAttr(commentId)}">
             <img src="${escapeAttr(avatar)}" class="comment-avatar" alt="" loading="lazy" decoding="async"
                  onclick="window.location.href='${authorHref}'">
             <div class="comment-content">
                 <div class="comment-header">
                     <span class="comment-author" onclick="window.location.href='${authorHref}'">${escapeHtml(data.username || "User")}${vBadge}</span>
-                    <span class="comment-time">${data.timestamp ? formatTime(data.timestamp.toDate()) : 'Just now'}</span>
+                    <span class="comment-time">${commentDate ? formatTime(commentDate) : 'Just now'}</span>
                 </div>
                 ${replyToHTML}
                 <div class="comment-text">${escapeHtml(data.text || "")}</div>
+                ${data.editedAt ? '<span class="comment-edited">Edited</span>' : ''}
                 <div class="comment-actions">
-                    <span class="comment-action" onclick="setReply('${postId}', '${commentId}', '${escapeAttr(data.username || '')}', '${escapeAttr(data.userId || '')}')">
+                    <span class="comment-action" onclick="setReply('${escapeAttr(postId)}', '${escapeAttr(commentId)}', '${escapeAttr(data.username || '')}', '${escapeAttr(data.userId || '')}')">
                         <i class="fas fa-reply"></i> Reply
                     </span>
+                    ${ownerActions}
                 </div>
             </div>
         </div>`;
@@ -2519,6 +2552,54 @@ document.getElementById("send-tip-btn").addEventListener("click", async () => {
     } catch (e) { alert("Failed to send tip."); } finally { btn.disabled = false; btn.innerText = "Send Tip"; }
 });
 
+window.editComment = async (postId, commentId) => {
+    if (!currentUser) return;
+    const commentRef = doc(db, "posts", postId, "comments", commentId);
+    try {
+        const snapshot = await getDoc(commentRef);
+        if (!snapshot.exists()) return showToast("This comment no longer exists.", "error");
+        const comment = snapshot.data() || {};
+        if (comment.userId !== currentUser.uid) {
+            return showToast("You can only edit your own comments.", "error");
+        }
+
+        const nextText = window.prompt("Edit your comment", String(comment.text || ""));
+        if (nextText === null) return;
+        const text = nextText.trim();
+        if (!text) return showToast("A comment cannot be empty.", "error");
+        if (text.length > 1000) return showToast("Comments are limited to 1,000 characters.", "error");
+        if (text === String(comment.text || "").trim()) return;
+
+        await updateDoc(commentRef, {
+            text,
+            editedAt: serverTimestamp()
+        });
+        showToast("Comment updated.");
+    } catch (error) {
+        console.error("Could not edit comment:", error);
+        showToast("Could not update your comment.", "error");
+    }
+};
+
+window.deleteComment = async (postId, commentId) => {
+    if (!currentUser) return;
+    const commentRef = doc(db, "posts", postId, "comments", commentId);
+    try {
+        const snapshot = await getDoc(commentRef);
+        if (!snapshot.exists()) return;
+        if ((snapshot.data() || {}).userId !== currentUser.uid) {
+            return showToast("You can only delete your own comments.", "error");
+        }
+        if (!window.confirm("Delete this comment? This cannot be undone.")) return;
+        await deleteDoc(commentRef);
+        if (replyToComment && replyToComment.commentId === commentId) cancelReply(postId);
+        showToast("Comment deleted.");
+    } catch (error) {
+        console.error("Could not delete comment:", error);
+        showToast("Could not delete your comment.", "error");
+    }
+};
+
 window.setReply = (postId, commentId, username, userId) => {
     replyToComment = { commentId, username, userId };
     const indicator = document.getElementById(`reply-indicator-${postId}`);
@@ -2551,9 +2632,14 @@ window.addComment = async function(postId, ownerId) {
             userId: replyToComment.userId
         };
     }
-    await addDoc(collection(db, "posts", postId, "comments"), commentData);
-    input.value = "";
-    cancelReply(postId);
+    try {
+        await addDoc(collection(db, "posts", postId, "comments"), commentData);
+        input.value = "";
+        cancelReply(postId);
+    } catch (error) {
+        console.error("Could not add comment:", error);
+        showToast("Could not post your comment.", "error");
+    }
 };
 
 async function sendNotification(toUserId, data) {

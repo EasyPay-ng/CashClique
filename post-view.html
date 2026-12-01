@@ -50,9 +50,11 @@ body{background:var(--cc-soft, #f5f5f5);min-height:100vh;padding:20px;}
 .comment-header strong{font-size:14px;color:#ff6a00;}
 .comment-header small{font-size:11px;color:var(--cc-muted, #888);}
 .comment-text{font-size:14px;color:var(--cc-ink, #333);line-height:1.5;margin-bottom:10px;word-wrap:break-word;}
-.comment-actions{display:flex;gap:15px;font-size:13px;color:var(--cc-muted, #666);}
+.comment-actions{display:flex;gap:15px;font-size:13px;color:var(--cc-muted, #666);flex-wrap:wrap;}
 .comment-actions span{cursor:pointer;display:flex;align-items:center;gap:4px;}
 .comment-actions span:hover{color:#ff6a00;}
+.comment-actions .delete-comment:hover{color:#ef4444;}
+.comment-edited{font-size:10px;color:var(--cc-muted, #94a3b8);font-style:italic;margin-left:5px;}
 
 .reply-list{margin-top:12px;margin-left:30px;display:flex;flex-direction:column;gap:12px;}
 .reply{background:var(--cc-surface, #ffffff);padding:12px;border-radius:8px;border-left:2px solid #ff6a00;}
@@ -184,7 +186,7 @@ body{background:var(--cc-soft, #f5f5f5);min-height:100vh;padding:20px;}
     <div class="comments-title">Comments</div>
     <div class="comment-list" id="comment-list"></div>
     <div class="comment-input-wrapper">
-      <textarea id="comment-input" class="comment-input" placeholder="Write a comment..." rows="1"></textarea>
+      <textarea id="comment-input" class="comment-input" maxlength="1000" placeholder="Write a comment..." rows="1"></textarea>
       <button id="comment-btn" class="comment-btn" disabled>Post</button>
     </div>
   </div>
@@ -234,13 +236,14 @@ body{background:var(--cc-soft, #f5f5f5);min-height:100vh;padding:20px;}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { getFirestore, doc, collection, getDoc, onSnapshot, addDoc, updateDoc, setDoc, increment, serverTimestamp, arrayUnion, arrayRemove, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, doc, collection, getDoc, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, increment, serverTimestamp, arrayUnion, arrayRemove, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import {
   createWatermarkedJpeg,
   createVideoDownload,
   downloadBlob,
   mediaFilename
 } from "./js/media-save.js";
+import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
 apiKey:"AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -302,7 +305,12 @@ onAuthStateChanged(auth, async user=>{
   // Get current user's username
   const userDoc = await getDoc(doc(db, "users", user.uid));
   if(userDoc.exists()){
-    currentUsername = userDoc.data().username || user.email.split('@')[0];
+    const userData = userDoc.data();
+    if(normalizeAccountStatus(userData) !== "active"){
+      window.location.replace(accountStatusUrl(userData));
+      return;
+    }
+    currentUsername = userData.username || user.email.split('@')[0];
   }
 
   loadPost();
@@ -572,30 +580,74 @@ function loadComments(){
     commentCount.innerText = snap.size;
     commentList.innerHTML="";
 
+    // Keep the aggregate used by feed cards aligned with edits/deletions made
+    // from this detail page. A failed count update never blocks the thread.
+    if(currentPostData && Number(currentPostData.commentCount || 0) !== snap.size){
+      currentPostData.commentCount = snap.size;
+      updateDoc(doc(db,"posts",postId), { commentCount: snap.size }).catch(() => {});
+    }
+
     if(snap.empty){
       commentList.innerHTML = `<div style="text-align:center;color:#888;padding:20px;">No comments yet. Be the first!</div>`;
       return;
     }
 
-    // Separate top-level comments and replies
+    // Support both comment formats used across CashClique. New replies save both
+    // fields, while older feed replies used replyTo.commentId only.
     const comments = [];
     const replies = new Map();
+    const allComments = [];
+    snap.forEach(commentDoc => allComments.push({ id: commentDoc.id, ...commentDoc.data() }));
+    const byId = new Map(allComments.map(comment => [comment.id, comment]));
+    const parentOf = comment => comment.parentCommentId || (comment.replyTo && comment.replyTo.commentId) || "";
 
-    snap.forEach(doc => {
-      const data = doc.data();
-      data.id = doc.id;
-      if(data.parentCommentId){
-        if(!replies.has(data.parentCommentId)) replies.set(data.parentCommentId, []);
-        replies.get(data.parentCommentId).push(data);
-      } else {
-        comments.push(data);
+    allComments.forEach(comment => {
+      let parentId = parentOf(comment);
+      if(!parentId){
+        comments.push(comment);
+        return;
       }
+
+      // Replies to replies are flattened beneath the root comment. If a parent
+      // was deleted, keep the surviving reply visible as a top-level entry.
+      const visited = new Set([comment.id]);
+      let rootId = "";
+      while(parentId && byId.has(parentId) && !visited.has(parentId)){
+        visited.add(parentId);
+        const parent = byId.get(parentId);
+        rootId = parent.id;
+        parentId = parentOf(parent);
+      }
+      if(!rootId || parentId){
+        comments.push(comment);
+        return;
+      }
+      if(!replies.has(rootId)) replies.set(rootId, []);
+      replies.get(rootId).push(comment);
     });
 
-    // Render top-level comments and their replies
     comments.forEach(comment => {
       renderComment(comment, replies.get(comment.id) || []);
     });
+  }, error => {
+    console.error("Could not load comments:", error);
+    commentList.innerHTML = `<div style="text-align:center;color:#ef4444;padding:20px;">Comments could not be loaded.</div>`;
+  });
+}
+
+function ownerCommentActions(comment){
+  if(!currentUser || comment.userId !== currentUser.uid) return "";
+  return `
+    <span class="edit-comment" data-comment-id="${escapeHtml(comment.id)}"><i class="fa-solid fa-pen"></i> Edit</span>
+    <span class="delete-comment" data-comment-id="${escapeHtml(comment.id)}"><i class="fa-solid fa-trash"></i> Delete</span>`;
+}
+
+function wireOwnerCommentActions(container){
+  container.querySelectorAll(".edit-comment").forEach(button => {
+    button.addEventListener("click", () => editComment(button.dataset.commentId));
+  });
+  container.querySelectorAll(".delete-comment").forEach(button => {
+    button.addEventListener("click", () => deleteComment(button.dataset.commentId));
   });
 }
 
@@ -605,84 +657,138 @@ function renderComment(comment, replies=[]){
   div.className = "comment";
   div.dataset.commentId = comment.id;
 
-  const time = comment.timestamp ? timeAgo(comment.timestamp.toDate()) : "Just now";
+  const time = comment.timestamp && typeof comment.timestamp.toDate === "function"
+    ? timeAgo(comment.timestamp.toDate())
+    : "Just now";
 
   div.innerHTML = `
     <div class="comment-header">
       <strong>${escapeHtml(comment.username || 'User')}</strong>
-      <small>${time}</small>
+      <small>${time}${comment.editedAt ? '<span class="comment-edited">Edited</span>' : ''}</small>
     </div>
     <div class="comment-text">${escapeHtml(comment.text)}</div>
     <div class="comment-actions">
-      <span class="reply-btn" data-comment-id="${comment.id}">
+      <span class="reply-btn" data-comment-id="${escapeHtml(comment.id)}">
         <i class="fa-solid fa-reply"></i> Reply
       </span>
+      ${ownerCommentActions(comment)}
     </div>
   `;
 
-  // Add reply input container
   const replyInputContainer = document.createElement("div");
   replyInputContainer.className = "reply-input-wrapper";
   replyInputContainer.style.display = "none";
   replyInputContainer.innerHTML = `
-    <textarea class="reply-input" placeholder="Write a reply..." rows="1"></textarea>
-    <button class="reply-btn-submit" data-comment-id="${comment.id}">Post</button>
+    <textarea class="reply-input" maxlength="1000" placeholder="Write a reply..." rows="1"></textarea>
+    <button class="reply-btn-submit" data-comment-id="${escapeHtml(comment.id)}">Post</button>
   `;
   div.appendChild(replyInputContainer);
 
-  // Add reply list
   const replyList = document.createElement("div");
   replyList.className = "reply-list";
   div.appendChild(replyList);
 
-  // Render replies
   replies.forEach(reply => {
     const replyDiv = document.createElement("div");
     replyDiv.className = "reply";
+    replyDiv.dataset.commentId = reply.id;
+    const replyTime = reply.timestamp && typeof reply.timestamp.toDate === "function"
+      ? timeAgo(reply.timestamp.toDate())
+      : "Just now";
     replyDiv.innerHTML = `
       <div class="comment-header">
         <strong>${escapeHtml(reply.username || 'User')}</strong>
-        <small>${timeAgo(reply.timestamp.toDate())}</small>
+        <small>${replyTime}${reply.editedAt ? '<span class="comment-edited">Edited</span>' : ''}</small>
       </div>
       <div class="comment-text">${escapeHtml(reply.text)}</div>
+      <div class="comment-actions">${ownerCommentActions(reply)}</div>
     `;
     replyList.appendChild(replyDiv);
   });
 
   commentList.appendChild(div);
+  wireOwnerCommentActions(div);
 
-  // Add reply button event listeners
-  div.querySelector(".reply-btn").addEventListener("click", (e) => {
-    const container = e.target.closest(".comment").querySelector(".reply-input-wrapper");
+  div.querySelector(".reply-btn").addEventListener("click", () => {
+    const container = div.querySelector(".reply-input-wrapper");
     container.style.display = container.style.display === "none" ? "flex" : "none";
-    if(container.style.display === "flex"){
-      container.querySelector(".reply-input").focus();
-    }
+    if(container.style.display === "flex") container.querySelector(".reply-input").focus();
   });
 
-  // Add reply submit listener
-  div.querySelector(".reply-btn-submit").addEventListener("click", async (e) => {
-    const commentId = e.target.dataset.commentId;
-    const input = e.target.previousElementSibling;
+  div.querySelector(".reply-btn-submit").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const commentId = button.dataset.commentId;
+    const input = button.previousElementSibling;
     const text = input.value.trim();
     if(!text) return;
 
-    e.target.disabled = true;
-    e.target.innerHTML = `<div class="spinner" style="width:14px;height:14px;"></div>`;
-
-    await addDoc(collection(db,"posts",postId,"comments"),{
-      userId: currentUser.uid,
-      username: currentUsername,
-      text: text,
-      parentCommentId: commentId,
-      timestamp: serverTimestamp()
-    });
-
-    input.value="";
-    e.target.disabled = false;
-    e.target.innerHTML = "Post";
-    e.target.closest(".reply-input-wrapper").style.display = "none";
+    button.disabled = true;
+    button.innerHTML = `<div class="spinner" style="width:14px;height:14px;"></div>`;
+    try {
+      await addDoc(collection(db,"posts",postId,"comments"),{
+        userId: currentUser.uid,
+        username: currentUsername,
+        text,
+        parentCommentId: commentId,
+        replyTo: {
+          commentId,
+          username: comment.username || "User",
+          userId: comment.userId || ""
+        },
+        timestamp: serverTimestamp()
+      });
+      input.value="";
+      button.closest(".reply-input-wrapper").style.display = "none";
+    } catch(error) {
+      console.error("Could not add reply:", error);
+      showToast("Could not post your reply.");
+    } finally {
+      button.disabled = false;
+      button.innerHTML = "Post";
+    }
   });
+}
+
+async function editComment(commentId){
+  if(!currentUser) return;
+  const commentRef = doc(db,"posts",postId,"comments",commentId);
+  try {
+    const snapshot = await getDoc(commentRef);
+    if(!snapshot.exists()) return showToast("This comment no longer exists.");
+    const comment = snapshot.data() || {};
+    if(comment.userId !== currentUser.uid) return showToast("You can only edit your own comments.");
+
+    const nextText = window.prompt("Edit your comment", String(comment.text || ""));
+    if(nextText === null) return;
+    const text = nextText.trim();
+    if(!text) return showToast("A comment cannot be empty.");
+    if(text.length > 1000) return showToast("Comments are limited to 1,000 characters.");
+    if(text === String(comment.text || "").trim()) return;
+
+    await updateDoc(commentRef, { text, editedAt: serverTimestamp() });
+    showToast("Comment updated.");
+  } catch(error) {
+    console.error("Could not edit comment:", error);
+    showToast("Could not update your comment.");
+  }
+}
+
+async function deleteComment(commentId){
+  if(!currentUser) return;
+  const commentRef = doc(db,"posts",postId,"comments",commentId);
+  try {
+    const snapshot = await getDoc(commentRef);
+    if(!snapshot.exists()) return;
+    if((snapshot.data() || {}).userId !== currentUser.uid){
+      return showToast("You can only delete your own comments.");
+    }
+    if(!window.confirm("Delete this comment? This cannot be undone.")) return;
+    await deleteDoc(commentRef);
+    showToast("Comment deleted.");
+  } catch(error) {
+    console.error("Could not delete comment:", error);
+    showToast("Could not delete your comment.");
+  }
 }
 
 // Enable/disable comment button
@@ -697,17 +803,21 @@ commentBtn.onclick=async()=>{
 
   commentBtn.disabled = true;
   commentBtn.innerHTML = `<div class="spinner"></div>`;
-
-  await addDoc(collection(db,"posts",postId,"comments"),{
-    userId: currentUser.uid,
-    username: currentUsername,
-    text: text,
-    timestamp: serverTimestamp()
-  });
-
-  commentInput.value="";
-  commentBtn.innerHTML = "Post";
-  commentBtn.disabled = true;
+  try {
+    await addDoc(collection(db,"posts",postId,"comments"),{
+      userId: currentUser.uid,
+      username: currentUsername,
+      text,
+      timestamp: serverTimestamp()
+    });
+    commentInput.value="";
+  } catch(error) {
+    console.error("Could not add comment:", error);
+    showToast("Could not post your comment.");
+  } finally {
+    commentBtn.innerHTML = "Post";
+    commentBtn.disabled = commentInput.value.trim().length === 0;
+  }
 };
 
 // Escape HTML to prevent XSS
