@@ -1404,11 +1404,13 @@ function loadDeposits() {
             if(d.status === 'completed') depositTotal += amt;
 
             const row = document.createElement("tr");
+            const status = String(d.status || 'pending').toLowerCase();
+            const statusClass = status === 'completed' ? 'badge-approved' : (status === 'rejected' ? 'badge-rejected' : 'badge-pending');
             row.innerHTML = `
-                <td><code>${(d.transactionId || docSnap.id).substring(0,10)}...</code></td>
+                <td><code>${(d.transactionId || d.transactionHash || docSnap.id).substring(0,10)}...</code></td>
                 <td><strong>${d.email || d.userId || 'User'}</strong></td>
-                <td style="font-weight:700; color:#10b981;">+$${amt.toFixed(2)}</td>
-                <td><span class="badge badge-approved">${d.status || 'completed'}</span></td>
+                <td style="font-weight:700; color:#10b981;">+${Number(amt).toFixed(2)}</td>
+                <td><span class="badge ${statusClass}">${status}</span></td>
                 <td><button class="btn btn-secondary" onclick="openDetails('deposit', '${docSnap.id}')"><i class="fas fa-eye"></i> Details</button></td>
             `;
             tbody.appendChild(row);
@@ -1417,6 +1419,72 @@ function loadDeposits() {
         updateGrossVolume();
     });
 }
+
+async function approveDeposit(id) {
+    if (!ALLOWED_ADMIN_EMAILS.includes((currentUser?.email || '').toLowerCase())) {
+        return alert("Admin access required.");
+    }
+    const deposit = allDeposits[id];
+    if (!deposit || String(deposit.status || 'pending').toLowerCase() !== 'pending') {
+        return alert("This deposit is no longer pending.");
+    }
+    const amount = Number(deposit.amountUSD || deposit.amount || 0);
+    if (!deposit.userId || !Number.isFinite(amount) || amount <= 0) {
+        return alert("Deposit is missing a valid user or amount.");
+    }
+    if (!confirm(`Approve this deposit and credit $${amount.toFixed(2)} to the user's wallet?`)) return;
+    try {
+        const depositRef = doc(db, "transactions", id);
+        const userRef = doc(db, "users", deposit.userId);
+        const [freshDeposit, freshUser] = await Promise.all([getDoc(depositRef), getDoc(userRef)]);
+        if (!freshDeposit.exists() || !freshUser.exists() || String(freshDeposit.data().status || 'pending').toLowerCase() !== 'pending') {
+            return alert("Deposit has already been processed or the user account is missing.");
+        }
+        const batch = writeBatch(db);
+        batch.update(depositRef, {
+            status: "completed",
+            reviewedBy: currentUser.email,
+            reviewedAt: serverTimestamp()
+        });
+        batch.update(userRef, { balance: increment(amount), updatedAt: serverTimestamp() });
+        await batch.commit();
+        closeOverlay('details-overlay');
+        alert("Deposit approved and wallet credited.");
+    } catch (error) {
+        console.error("Deposit approval failed:", error);
+        alert("Could not approve deposit. Please try again.");
+    }
+}
+
+async function rejectDeposit(id) {
+    if (!ALLOWED_ADMIN_EMAILS.includes((currentUser?.email || '').toLowerCase())) {
+        return alert("Admin access required.");
+    }
+    const deposit = allDeposits[id];
+    if (!deposit || String(deposit.status || 'pending').toLowerCase() !== 'pending') {
+        return alert("This deposit is no longer pending.");
+    }
+    if (!confirm("Reject this deposit request?")) return;
+    try {
+        const depositRef = doc(db, "transactions", id);
+        const freshDeposit = await getDoc(depositRef);
+        if (!freshDeposit.exists() || String(freshDeposit.data().status || 'pending').toLowerCase() !== 'pending') {
+            return alert("Deposit has already been processed.");
+        }
+        await updateDoc(depositRef, {
+            status: "rejected",
+            reviewedBy: currentUser.email,
+            reviewedAt: serverTimestamp()
+        });
+        closeOverlay('details-overlay');
+        alert("Deposit rejected.");
+    } catch (error) {
+        console.error("Deposit rejection failed:", error);
+        alert("Could not reject deposit. Please try again.");
+    }
+}
+window.approveDeposit = approveDeposit;
+window.rejectDeposit = rejectDeposit;
 
 function loadPosts() {
     onSnapshot(collection(db, "posts"), (snap) => {
@@ -1680,6 +1748,12 @@ window.openDetails = (type, id) => {
     } else {
         data = allDeposits[id];
         title = "Deposit Details";
+        if (data && String(data.status || 'pending').toLowerCase() === 'pending') {
+            actionBtnContainer.innerHTML = `
+                <button class="btn btn-success" onclick="approveDeposit('${id}')"><i class="fas fa-check"></i> Approve & Credit</button>
+                <button class="btn btn-danger" onclick="rejectDeposit('${id}')"><i class="fas fa-times"></i> Reject</button>
+            `;
+        }
     }
 
     if(!data) return alert("Data not found");
