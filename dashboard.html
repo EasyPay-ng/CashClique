@@ -253,7 +253,7 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 .comment-loading i{margin-right:6px;color:#ff6a00;}
 
 /* ====== SAVE PROGRESS OVERLAY ====== */
-.sv-overlay{position:fixed;inset:0;z-index:2500;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.78);backdrop-filter:blur(8px);color:white;padding:24px;}
+.sv-overlay{position:fixed;inset:0;z-index:3500;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.78);backdrop-filter:blur(8px);color:white;padding:24px;}
 .sv-overlay.active{display:flex;}
 .sv-card{width:min(340px,92vw);background:#161618;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:28px 24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.5);}
 .sv-spinner{width:64px;height:64px;border-radius:50%;background:rgba(255,106,0,0.15);color:#ff6a00;display:flex;align-items:center;justify-content:center;font-size:22px;margin:0 auto 16px;animation:svPulse 1.2s ease-in-out infinite;}
@@ -329,6 +329,8 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 
 .media-modal{position:fixed;inset:0;background:rgba(0,0,0,0.95);display:none;align-items:center;justify-content:center;z-index:3000;cursor:zoom-out;backdrop-filter:blur(5px);}
 .media-modal img{max-width:95%;max-height:95vh;border-radius:12px;}
+.media-modal .modal-download{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border:none;border-radius:30px;background:linear-gradient(135deg,#ff6a00,#e55d00);color:#fff;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.45);z-index:1;}
+.media-modal .modal-download:active{transform:translateX(-50%) scale(.96);}
 .close-modal{position:absolute;top:20px;right:25px;color:white;font-size:35px;cursor:pointer;text-shadow:0 2px 10px rgba(0,0,0,0.5);}
 
 .notification-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.35);display:none;z-index:1000;align-items:flex-start;justify-content:flex-end;padding:70px 20px 20px;}
@@ -555,6 +557,7 @@ body{background:var(--cc-soft, #f5f6f8);display:flex;min-height:100vh;}
 <div class="media-modal" id="media-modal" onclick="closeMediaModal()">
     <span class="close-modal">&times;</span>
     <img id="modal-image" src="">
+    <button type="button" class="modal-download" id="modal-download" onclick="event.stopPropagation(); downloadModalImage()"><i class="fas fa-download"></i> Save</button>
 </div>
 
 <!-- Save progress overlay (shown while a photo or video is being saved) -->
@@ -645,6 +648,7 @@ import {
     primeAutoplayVideo,
     videoShellHTML
 } from "./js/feed-media.js";
+import { installVideoContextMenuGuard } from "./js/video-guard.js";
 import { likedCategories, orderDiscoverFeed, orderForFeed, suggestedCreators, timeValue } from "./js/feed-ranking.js";
 import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
@@ -662,6 +666,10 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const messaging = getMessaging(app);
+
+// No right-click "Save video as" on feed players (they are hardened when
+// created too; this catches anything rendered from markup later).
+installVideoContextMenuGuard(document);
 
 // ==================== USER PROFILE CACHE ====================
 // One users/{uid} read per person per visit (the old feed read the same
@@ -2822,6 +2830,40 @@ window.viewImage = (src) => {
 };
 
 window.closeMediaModal = () => document.getElementById("media-modal").style.display = "none";
+
+// The fullscreen photo view has its own Save: the feed's Save action sits
+// behind the modal. Same watermarked-blob flow as downloadPostItem — only
+// the image currently shown in the modal is fetched. Outside the
+// SAVE-TO-DEVICE section: that section is reserved for the feed's
+// per-media-kind saves (tests count the downloadBlob calls there).
+window.downloadModalImage = async function () {
+    const img = document.getElementById("modal-image");
+    const src = img && img.src;
+    if (!src) return;
+    const matched = allPostsCache.find(p => p && p.imageSrc === src);
+    const id = matched ? matched.id : "photo";
+    dlState.cancel = false;
+    try {
+        dlShow("Saving photo…", "Adding the CashClique watermark…");
+        const saved = await createWatermarkedJpeg({
+            id: id,
+            src: src,
+            filename: mediaFilename(id, "jpg"),
+            isCancelled: () => dlState.cancel
+        });
+        dlHide();
+        await downloadBlob(saved.blob, saved.filename);
+        showToast("Photo saved with CashClique watermark", "success");
+    } catch (err) {
+        dlHide();
+        if (dlState.cancel || (err && err.kind === "cancelled")) {
+            showToast("Save cancelled", "info");
+            return;
+        }
+        console.error("Modal photo save failed:", err);
+        showToast((err && err.userMessage) || "Could not save photo. Try again.", "error");
+    }
+};
 
 window.toggleMenu = () => document.getElementById("sidebar").classList.toggle("active");
 

@@ -279,7 +279,7 @@ function render(){
     el.className = "item";
     const mediaType = (c.mediaType === 'video' || c.videoUrl) ? 'video' : (c.flyer ? 'image' : '');
     const thumbHTML = mediaType === 'video'
-      ? `<video src="${c.videoUrl}" class="thumb" style="background:#000;" muted playsinline preload="metadata"></video>`
+      ? `<video src="${c.videoUrl}" class="thumb" style="background:#000;" muted playsinline preload="metadata" controlslist="nodownload"></video>`
       : (c.flyer ? `<img src="${c.flyer}" class="thumb" onclick="window.open('${c.flyer}', '_blank')">` : '');
     el.innerHTML = `
       <div class="row">
@@ -329,7 +329,7 @@ window.handleAction = (action, id) => {
   modalSubtitle.innerHTML = `By <strong>${escapeHTML(c.advertiserName)}</strong> • ${badge(c.status)}`;
   const isVideoAd = c.mediaType === 'video' || !!c.videoUrl;
   const previewHTML = isVideoAd
-    ? `<video src="${c.videoUrl}" class="campaign-preview" style="background:#000;" controls playsinline></video>`
+    ? `<video src="${c.videoUrl}" class="campaign-preview" style="background:#000;" controls playsinline controlslist="nodownload"></video>`
     : (c.flyer ? `<img src="${c.flyer}" class="campaign-preview" onclick="window.open('${c.flyer}', '_blank')">` : '');
   
   modalBody.innerHTML = `
