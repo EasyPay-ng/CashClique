@@ -9,6 +9,7 @@
 
 <!-- Favicon -->
 <link rel="icon" href="https://res.cloudinary.com/dq7fpxfbc/image/upload/v1772726030/logo2_drw2fc.jpg">
+<link rel="manifest" href="/manifest.json">
 
 <!-- Google Font -->
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -788,6 +789,13 @@ h2 {
         font-size: 9px;
     }
 }
+
+/* CashClique PWA install action */
+.pwa-install-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:11px 14px;border:0;border-radius:10px;background:#fff;color:#e96c00;font:600 13px 'Poppins',sans-serif;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.08);transition:transform .2s,opacity .2s;}
+.pwa-install-btn:hover{transform:translateY(-1px);}
+.pwa-install-btn:disabled{opacity:.65;cursor:default;transform:none;}
+.pwa-install-note{display:none;margin:8px 2px 0;font-size:11px;line-height:1.5;color:inherit;opacity:.85;}
+.pwa-install-note.show{display:block;}
 </style>
 <link rel="stylesheet" href="assets/theme.css">
 </head>
@@ -798,6 +806,9 @@ h2 {
     <div class="logo-container">
         <img class="logo" src="https://res.cloudinary.com/dq7fpxfbc/image/upload/v1772726030/logo2_drw2fc.jpg" alt="CashClique Logo">
     </div>
+
+    <button type="button" class="pwa-install-btn" id="pwaInstallButton" style="background:#ff7a00;color:#fff;margin:0 auto 18px;max-width:420px;"><i class="fas fa-download"></i> Install CashClique</button>
+    <p class="pwa-install-note" id="pwaInstallNote" aria-live="polite" style="color:#666;text-align:center;margin:-10px auto 16px;max-width:420px;"></p>
 
     <div class="header">
         <h2>Create Account</h2>
@@ -1337,6 +1348,59 @@ window.togglePassword = function(inputId) {
         eyeIcon.classList.replace("fa-eye-slash", "fa-eye");
     }
 };
+</script>
+
+
+<script>
+(() => {
+  let installPromptEvent = null;
+  const button = document.getElementById("pwaInstallButton");
+  const note = document.getElementById("pwaInstallNote");
+  if (!button) return;
+
+  const showNote = (message) => {
+    if (!note) return;
+    note.textContent = message;
+    note.classList.add("show");
+  };
+
+  const isStandalone = () =>
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+
+  if (isStandalone()) {
+    button.hidden = true;
+    return;
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPromptEvent = event;
+    button.hidden = false;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    installPromptEvent = null;
+    button.hidden = true;
+    showNote("CashClique has been installed on your device.");
+  });
+
+  button.addEventListener("click", async () => {
+    if (!installPromptEvent) {
+      showNote("To install CashClique: on Android Chrome, open the browser menu (⋮) and choose Install app or Add to Home screen. On iPhone, open Share and choose Add to Home Screen.");
+      return;
+    }
+    installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    installPromptEvent = null;
+    if (choice && choice.outcome === "accepted") {
+      button.hidden = true;
+      showNote("Installing CashClique…");
+    } else {
+      showNote("Installation was cancelled. You can install CashClique later from your browser menu.");
+    }
+  });
+})();
 </script>
 
 </body>
