@@ -549,7 +549,7 @@ input[type="number"]:focus, input[type="text"]:focus{border-color:#ff6a00;}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { getFirestore, collection, doc, onSnapshot, query, where, updateDoc, addDoc, serverTimestamp, increment, getDoc, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, collection, doc, onSnapshot, query, where, updateDoc, addDoc, serverTimestamp, increment, getDoc, getDocs, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 import { normalizeAccountStatus } from "./js/account-status.js";
 
@@ -1436,18 +1436,20 @@ async function approveDeposit(id) {
     try {
         const depositRef = doc(db, "transactions", id);
         const userRef = doc(db, "users", deposit.userId);
-        const [freshDeposit, freshUser] = await Promise.all([getDoc(depositRef), getDoc(userRef)]);
-        if (!freshDeposit.exists() || !freshUser.exists() || String(freshDeposit.data().status || 'pending').toLowerCase() !== 'pending') {
-            return alert("Deposit has already been processed or the user account is missing.");
-        }
-        const batch = writeBatch(db);
-        batch.update(depositRef, {
-            status: "completed",
-            reviewedBy: currentUser.email,
-            reviewedAt: serverTimestamp()
+        await runTransaction(db, async (transaction) => {
+            const freshDeposit = await transaction.get(depositRef);
+            if (!freshDeposit.exists() || String(freshDeposit.data().status || 'pending').toLowerCase() !== 'pending') {
+                throw new Error("This deposit has already been processed.");
+            }
+            const freshUser = await transaction.get(userRef);
+            if (!freshUser.exists()) throw new Error("User account not found.");
+            transaction.update(depositRef, {
+                status: "completed",
+                reviewedBy: currentUser.email,
+                reviewedAt: serverTimestamp()
+            });
+            transaction.update(userRef, { balance: increment(amount), updatedAt: serverTimestamp() });
         });
-        batch.update(userRef, { balance: increment(amount), updatedAt: serverTimestamp() });
-        await batch.commit();
         closeOverlay('details-overlay');
         alert("Deposit approved and wallet credited.");
     } catch (error) {
@@ -1467,14 +1469,16 @@ async function rejectDeposit(id) {
     if (!confirm("Reject this deposit request?")) return;
     try {
         const depositRef = doc(db, "transactions", id);
-        const freshDeposit = await getDoc(depositRef);
-        if (!freshDeposit.exists() || String(freshDeposit.data().status || 'pending').toLowerCase() !== 'pending') {
-            return alert("Deposit has already been processed.");
-        }
-        await updateDoc(depositRef, {
-            status: "rejected",
-            reviewedBy: currentUser.email,
-            reviewedAt: serverTimestamp()
+        await runTransaction(db, async (transaction) => {
+            const freshDeposit = await transaction.get(depositRef);
+            if (!freshDeposit.exists() || String(freshDeposit.data().status || 'pending').toLowerCase() !== 'pending') {
+                throw new Error("This deposit has already been processed.");
+            }
+            transaction.update(depositRef, {
+                status: "rejected",
+                reviewedBy: currentUser.email,
+                reviewedAt: serverTimestamp()
+            });
         });
         closeOverlay('details-overlay');
         alert("Deposit rejected.");
