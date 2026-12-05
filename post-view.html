@@ -101,6 +101,8 @@ body{background:var(--cc-soft, #f5f5f5);min-height:100vh;padding:20px;}
 .media-modal{position:fixed;inset:0;background:rgba(0,0,0,0.95);display:none;align-items:center;justify-content:center;z-index:3000;cursor:zoom-out;padding:20px;}
 .media-modal.active{display:flex;}
 .media-modal img{max-width:95%;max-height:95vh;border-radius:12px;object-fit:contain;}
+.media-modal .modal-download{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border:none;border-radius:30px;background:linear-gradient(135deg,#ff6a00,#e55d00);color:#fff;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.45);z-index:1;}
+.media-modal .modal-download:active{transform:translateX(-50%) scale(.96);}
 .close-modal{position:absolute;top:20px;right:25px;color:white;font-size:35px;cursor:pointer;background:none;border:none;}
 
 /* Verified Badge */
@@ -231,6 +233,7 @@ body{background:var(--cc-soft, #f5f5f5);min-height:100vh;padding:20px;}
 <div class="media-modal" id="media-modal" onclick="closeMediaModal()">
     <button class="close-modal">&times;</button>
     <img id="modal-image" src="" alt="Full size">
+    <button type="button" class="modal-download" id="modal-download" onclick="event.stopPropagation(); downloadModalImage()">⬇ Save to Device</button>
 </div>
 
 <script type="module">
@@ -243,7 +246,12 @@ import {
   downloadBlob,
   mediaFilename
 } from "./js/media-save.js";
+import { preventDirectVideoDownload, installVideoContextMenuGuard } from "./js/video-guard.js";
 import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
+
+// No right-click "Save video as" anywhere on this page: downloads go
+// through the Save action below the post.
+installVideoContextMenuGuard(document);
 
 const firebaseConfig = {
 apiKey:"AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -377,6 +385,7 @@ function loadPost(){
       video.addEventListener('play', () => recordWatchHistory(postId));
       video.style.width = '100%';
       video.style.maxHeight = '500px';
+      preventDirectVideoDownload(video);
       mediaContainer.appendChild(video);
     } else if(post.imageUrl || post.imageBase64){
       // Image content (newer posts store an uploaded URL, older ones base64)
@@ -838,6 +847,41 @@ window.viewImage = (src) => {
 window.closeMediaModal = () => {
   document.getElementById("media-modal").classList.remove("active");
   document.body.style.overflow = '';
+};
+
+// The fullscreen view has its own Save: the post's Save action sits behind
+// the modal. Same watermarked-blob flow as savePhotoItem — only the image
+// shown in the modal is fetched. Placed before the SAVE-TO-DEVICE section
+// so that section keeps exactly its two downloadBlob calls (feed photo +
+// video); function/let bindings there are initialized by click time.
+window.downloadModalImage = async function () {
+  const img = document.getElementById("modal-image");
+  const src = img && img.src;
+  if (!src || isSaving) return;
+  isSaving = true;
+  try {
+    dlState.cancel = false;
+    dlShow('Adding the CashClique watermark\u2026', 'Saving photo\u2026');
+    const saved = await createWatermarkedJpeg({
+      id: (currentMedia && currentMedia.id) || 'image',
+      src: src,
+      filename: mediaFilename((currentMedia && currentMedia.id) || 'image', 'jpg'),
+      isCancelled: () => dlState.cancel
+    });
+    dlHide();
+    await downloadBlob(saved.blob, saved.filename);
+    showToast("Photo saved with CashClique watermark");
+  } catch (err) {
+    dlHide();
+    if (dlState.cancel || (err && err.kind === 'cancelled')) {
+      showToast("Save cancelled");
+      return;
+    }
+    console.error("Modal photo save failed:", err);
+    showToast((err && err.userMessage) || "Could not save photo. Try again.");
+  } finally {
+    isSaving = false;
+  }
 };
 
 // Close modal on escape key

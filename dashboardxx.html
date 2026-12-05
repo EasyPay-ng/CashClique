@@ -1287,6 +1287,7 @@ import {
     downloadBlob,
     mediaFilename
 } from "./js/media-save.js";
+import { preventDirectVideoDownload, installVideoContextMenuGuard } from "./js/video-guard.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -1301,6 +1302,11 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 window.__ccModuleLoaded = true; // SDK imports resolved (see boot watchdog above)
+
+// No right-click "Save video as" on this feed: players are hardened when
+// their elements are attached, and this document-level guard catches any
+// video rendered later from a markup string.
+installVideoContextMenuGuard(document);
 
 // Save-to-device details (logo URL, local watermark fallback, downloadMedia
 // proxy, JPEG watermarking and original video downloads) live in ./js/media-save.js so this page and
@@ -1771,6 +1777,9 @@ function attachItemEvents(el, item, isVideo) {
     const media = el.querySelector('.video-player');
     const playOverlay = el.querySelector('.play-overlay');
     const isAd = item.kind === 'ad';
+    // Videos are rendered from a markup string: strip the browser's own
+    // download affordances now that the element exists.
+    if (isVideo && media) preventDirectVideoDownload(media);
 
     // tap / double-tap
     el.addEventListener('click', (e) => {

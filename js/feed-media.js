@@ -6,8 +6,14 @@
  *   - a video is only a poster shell; the <video> element (and therefore the
  *     download) does not exist until the viewer taps play.
  *
+ * Every player this module creates is also hardened against the browser's
+ * own download affordances (no Download control, no right-click
+ * "Save video as"): downloads go through the Save button instead.
+ *
  * Kept dependency-free and DOM-light so it can be unit tested in Node.
  */
+
+import { preventDirectVideoDownload } from "./video-guard.js";
 
 const ABSOLUTE_URL = /^(data:|https?:|blob:)/i;
 
@@ -86,7 +92,7 @@ export function autoplayVideoHTML(options = {}) {
     const posterAttr = poster ? ` poster="${escapeAttribute(poster)}"` : "";
     return `
             <div class="video-shell playing ad-video" data-ad-video="1">
-                <video class="post-video ad-autoplay"${posterAttr}
+                <video class="post-video ad-autoplay" controlslist="nodownload"${posterAttr}
                     autoplay muted loop playsinline webkit-playsinline controls
                     src="${escapeAttribute(videoUrl)}"></video>
             </div>`;
@@ -95,6 +101,8 @@ export function autoplayVideoHTML(options = {}) {
 /** Make sure a dynamically inserted ad clip is muted and actually starts. */
 export function primeAutoplayVideo(video) {
     if (!video) return null;
+    // Ads are rendered from markup strings, so harden them here too.
+    preventDirectVideoDownload(video);
     video.muted = true;
     video.defaultMuted = true;
     video.loop = true;
@@ -131,6 +139,9 @@ export function playVideoInShell(shell, options = {}) {
         video.setAttribute("playsinline", "");
         video.setAttribute("webkit-playsinline", "");
     }
+    // No native Download control and no right-click "Save video as":
+    // the Save button is the supported way to keep the file.
+    preventDirectVideoDownload(video);
     if (shell.dataset && shell.dataset.poster) video.poster = shell.dataset.poster;
     video.src = src;
 
