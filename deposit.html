@@ -388,7 +388,7 @@ p.sub { font-size:14px; color:var(--cc-muted, #64748b); margin-bottom:30px; }
 <div class="page-overlay" id="overlayCryptoVerify">
     <div class="overlay-header">
         <button class="back-btn" onclick="closeOverlay('overlayCryptoVerify')"><i class="fas fa-arrow-left"></i></button>
-        <div class="overlay-title">Verify Crypto Payment</div>
+        <div class="overlay-title">Submit Crypto Deposit</div>
     </div>
     <div class="overlay-content" style="text-align:center; padding-top:40px;">
         
@@ -410,7 +410,7 @@ p.sub { font-size:14px; color:var(--cc-muted, #64748b); margin-bottom:30px; }
             </div>
         </div>
 
-        <button class="btn-primary" onclick="verifyCryptoPayment()" style="margin-top:30px;">Verify & Credit Wallet <i class="fas fa-check-circle"></i></button>
+        <button class="btn-primary" onclick="verifyCryptoPayment()" style="margin-top:30px;">Submit Deposit for Review <i class="fas fa-paper-plane"></i></button>
     </div>
 </div>
 
@@ -505,7 +505,7 @@ p.sub { font-size:14px; color:var(--cc-muted, #64748b); margin-bottom:30px; }
 <div class="page-overlay" id="overlayVerify">
     <div class="overlay-header">
         <button class="back-btn" onclick="closeOverlay('overlayVerify')"><i class="fas fa-arrow-left"></i></button>
-        <div class="overlay-title">Verify Payment</div>
+        <div class="overlay-title">Submit Bank Deposit</div>
     </div>
     <div class="overlay-content" style="text-align:center; padding-top:40px;">
         
@@ -515,7 +515,7 @@ p.sub { font-size:14px; color:var(--cc-muted, #64748b); margin-bottom:30px; }
 
         <input type="text" id="transactionId" class="amount-input" style="text-align:center; padding:16px; font-size:18px;" placeholder="Enter Transaction ID" maxlength="24">
 
-        <button class="btn-primary" onclick="verifyPayment()" style="margin-top:30px;">Verify <i class="fas fa-check-circle"></i></button>
+        <button class="btn-primary" onclick="verifyPayment()" style="margin-top:30px;">Submit Deposit for Review <i class="fas fa-paper-plane"></i></button>
     </div>
 </div>
 
@@ -528,8 +528,8 @@ p.sub { font-size:14px; color:var(--cc-muted, #64748b); margin-bottom:30px; }
 <div class="success-modal" id="successModal">
     <div class="success-box">
         <div class="success-icon"><i class="fas fa-check"></i></div>
-        <h3 style="font-size:22px; font-weight:700; color:#1e2937; margin-bottom:10px;">Success!</h3>
-        <p style="font-size:14px; color:#64748b; margin-bottom:24px;">Your wallet has been credited.</p>
+        <h3 style="font-size:22px; font-weight:700; color:#1e2937; margin-bottom:10px;">Request Submitted!</h3>
+        <p style="font-size:14px; color:#64748b; margin-bottom:24px;">Your deposit request has been submitted and is awaiting admin approval.</p>
         <button class="btn-primary" onclick="window.location.href='dashboard.html'">Dashboard</button>
     </div>
 </div>
@@ -813,38 +813,26 @@ document.getElementById('cryptoAmountInput').addEventListener('input', calculate
 window.verifyCryptoPayment = async () => {
     const hash = document.getElementById('cryptoTransactionHash').value.trim();
     const cryptoAmount = parseFloat(document.getElementById('cryptoAmountInput').value);
-    
-    if (!/^[a-zA-Z0-9]{64,}$/.test(hash)) {
-        showToast("Invalid Transaction Hash");
+    if (!/^[a-zA-Z0-9]{6,128}$/.test(hash)) {
+        showToast("Enter a valid transaction ID/hash");
         return;
     }
     if (!cryptoAmount || cryptoAmount <= 0) {
         showToast("Enter valid amount");
         return;
     }
-
-    // Calculate USD value based on current rate
     const rate = currentRates.crypto[selectedCrypto];
     const usdAmount = cryptoAmount * rate;
-
-    showLoader("Verifying...", 2000, async () => {
+    showLoader("Submitting deposit request...", 500, async () => {
         try {
             const transactionsRef = collection(db, "transactions");
             const q = query(transactionsRef, where("transactionHash", "==", hash));
             const querySnapshot = await getDocs(q);
-            
             if (!querySnapshot.empty) {
-                showToast("Hash already used");
+                showToast("Transaction ID already submitted");
                 return;
             }
-            
-            document.getElementById('loaderText').innerText = "Crediting Wallet...";
-            document.getElementById('mainLoader').classList.add('active');
-            
-            const userRef = doc(db, "users", auth.currentUser.uid);
-            await updateDoc(userRef, { balance: increment(usdAmount) });
-            
-            await addDoc(collection(db, "transactions"), {
+            await addDoc(transactionsRef, {
                 userId: auth.currentUser.uid,
                 email: auth.currentUser.email,
                 type: "deposit",
@@ -854,16 +842,14 @@ window.verifyCryptoPayment = async () => {
                 cryptoRate: rate,
                 amountUSD: usdAmount,
                 transactionHash: hash,
-                status: "completed",
+                status: "pending",
+                submittedAt: serverTimestamp(),
                 timestamp: serverTimestamp()
             });
-            
-            document.getElementById('mainLoader').classList.remove('active');
             document.getElementById('successModal').classList.add('active');
         } catch (error) {
             console.error(error);
-            document.getElementById('mainLoader').classList.remove('active');
-            showToast("Error occurred");
+            showToast("Could not submit deposit request");
         }
     });
 };
@@ -932,32 +918,25 @@ window.proceedToVerification = () => {
 
 window.verifyPayment = async () => {
     const val = document.getElementById('transactionId').value.trim();
-    
-    if (!/^\d{24}$/.test(val)) {
-        showToast("Enter 24-digit ID");
+    if (!/^[a-zA-Z0-9-]{6,64}$/.test(val)) {
+        showToast("Enter a valid Transaction ID");
         return;
     }
-
-    showLoader("Verifying...", 2000, async () => {
+    showLoader("Submitting deposit request...", 500, async () => {
         try {
             const transactionsRef = collection(db, "transactions");
             const q = query(transactionsRef, where("transactionId", "==", val));
             const querySnapshot = await getDocs(q);
-            
             if (!querySnapshot.empty) {
-                showToast("ID already used");
+                showToast("Transaction ID already submitted");
                 return;
             }
-            
             const usdAmount = parseFloat(document.getElementById('amountInput').value);
-
-            document.getElementById('loaderText').innerText = "Crediting...";
-            document.getElementById('mainLoader').classList.add('active');
-
-            const userRef = doc(db, "users", auth.currentUser.uid);
-            await updateDoc(userRef, { balance: increment(usdAmount) });
-            
-            await addDoc(collection(db, "transactions"), {
+            if (!Number.isFinite(usdAmount) || usdAmount < 0.1 || !userNairaAmount) {
+                showToast("Invalid deposit amount");
+                return;
+            }
+            await addDoc(transactionsRef, {
                 userId: auth.currentUser.uid,
                 email: auth.currentUser.email,
                 type: "deposit",
@@ -967,16 +946,14 @@ window.verifyPayment = async () => {
                 bankRate: currentRates.bank,
                 transactionId: val,
                 remark: document.getElementById('generatedRemark').innerText,
-                status: "completed",
+                status: "pending",
+                submittedAt: serverTimestamp(),
                 timestamp: serverTimestamp()
             });
-            
-            document.getElementById('mainLoader').classList.remove('active');
             document.getElementById('successModal').classList.add('active');
         } catch (error) {
             console.error(error);
-            document.getElementById('mainLoader').classList.remove('active');
-            showToast("Error occurred");
+            showToast("Could not submit deposit request");
         }
     });
 };
