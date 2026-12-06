@@ -1129,8 +1129,16 @@ window.confirmAccountModeration = async () => {
         pendingModeration = null;
         alert(`Account status updated to ${status}.`);
     } catch (error) {
-        console.error("Account moderation failed:", error);
-        const message = error && error.message ? error.message : "Account status could not be updated.";
+        console.error("Account moderation failed:", { code: error && error.code, message: error && error.message, details: error && error.details, error });
+        const code = String(error && error.code || "");
+        let message = error && error.message ? error.message : "Account status could not be updated.";
+        if (code.includes("functions/not-found") || code.includes("functions/unavailable")) {
+            message = "The account moderation service is not available. Deploy the moderateAccount Cloud Function and try again.";
+        } else if (code.includes("functions/internal")) {
+            message = "The server could not complete this moderation action. Check the moderateAccount Cloud Function logs in Firebase Console.";
+        } else if (code.includes("functions/permission-denied")) {
+            message = "Your administrator account is not authorized to perform this action.";
+        }
         alert(message);
         button.disabled = false;
         button.innerHTML = `<i class="fas fa-check"></i> ${copy.button}`;
@@ -1655,6 +1663,10 @@ function loadPostReports() {
                 <td style="white-space:nowrap;"><div style="display:flex;gap:6px;flex-wrap:wrap;">${actions}</div></td>`;
             tbody.appendChild(row);
         });
+    }, (error) => {
+        console.error("Could not load post reports:", { code: error && error.code, message: error && error.message, error });
+        const tbody = document.getElementById("reports-tbody");
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:35px;color:#ef4444;">Reports could not be loaded. Check Firestore permissions for the postReports collection.</td></tr>';
     });
 }
 
@@ -1692,8 +1704,11 @@ window.resolvePostReport = async (reportId, resolution) => {
             });
         }
     } catch (error) {
-        console.error("Could not resolve post report:", error);
-        alert("Could not update this report. Try again.");
+        console.error("Could not resolve post report:", { code: error && error.code, message: error && error.message, error });
+        const code = String(error && error.code || "");
+        alert(code === "permission-denied"
+            ? "Firestore denied this moderation action. Check the admin permissions in Firestore security rules."
+            : "Could not update this report" + (code ? " (" + code + ")" : "") + ". Check the browser console for details.");
     }
 };
 
