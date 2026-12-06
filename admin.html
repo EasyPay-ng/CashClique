@@ -550,7 +550,6 @@ input[type="number"]:focus, input[type="text"]:focus{border-color:#ff6a00;}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, query, where, updateDoc, addDoc, serverTimestamp, increment, getDoc, getDocs, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 import { normalizeAccountStatus } from "./js/account-status.js";
 
 const firebaseConfig = {
@@ -565,8 +564,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const cloudFunctions = getFunctions(app);
-const moderateAccountCallable = httpsCallable(cloudFunctions, "moderateAccount");
+const MODERATION_API_URL = "https://cashclique-moderation.YOUR-SUBDOMAIN.workers.dev/moderate";
 
 const ALLOWED_ADMIN_EMAILS = ["beniwealth70@gmail.com", "baasituoppor01@gmail.com"];
 let currentUser = null;
@@ -1106,9 +1104,25 @@ window.openAccountModeration = (userId, status) => {
 };
 
 async function applyAccountStatus(userId, status, reason) {
-    const result = await moderateAccountCallable({ userId, status, reason });
-    if (!result || !result.data || result.data.ok !== true) throw new Error("Moderation action was not confirmed");
-    return result.data;
+    if (MODERATION_API_URL.includes("YOUR-SUBDOMAIN")) {
+        throw new Error("Deploy the Cloudflare Worker and set MODERATION_API_URL in admin.html before using account moderation.");
+    }
+    const idToken = await currentUser.getIdToken();
+    const response = await fetch(MODERATION_API_URL, {
+        method: "POST",
+        headers: {
+            "Authorization": "Bearer " + idToken,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ userId, status, reason })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.ok !== true) {
+        const error = new Error(result.detail || result.error || "Moderation action was not confirmed.");
+        error.status = response.status;
+        throw error;
+    }
+    return result;
 }
 
 window.confirmAccountModeration = async () => {
@@ -1130,13 +1144,11 @@ window.confirmAccountModeration = async () => {
         alert(`Account status updated to ${status}.`);
     } catch (error) {
         console.error("Account moderation failed:", { code: error && error.code, message: error && error.message, details: error && error.details, error });
-        const code = String(error && error.code || "");
+        const statusCode = Number(error && error.status || 0);
         let message = error && error.message ? error.message : "Account status could not be updated.";
-        if (code.includes("functions/not-found") || code.includes("functions/unavailable")) {
-            message = "The account moderation service is not available. Deploy the moderateAccount Cloud Function and try again.";
-        } else if (code.includes("functions/internal")) {
-            message = "The server could not complete this moderation action. Check the moderateAccount Cloud Function logs in Firebase Console.";
-        } else if (code.includes("functions/permission-denied")) {
+        if (statusCode === 401) {
+            message = "Your administrator session expired. Sign in again.";
+        } else if (statusCode === 403) {
             message = "Your administrator account is not authorized to perform this action.";
         }
         alert(message);
