@@ -1,21 +1,32 @@
 # CashClique moderation API
 
-This Cloudflare Worker replaces the Firebase callable `moderateAccount` endpoint. It verifies the Firebase ID token, enforces the admin email allowlist on the server, and uses a Google service account to update Firebase Authentication and Firestore.
+This Cloudflare Worker replaces the Firebase callable `moderateAccount` endpoint for account bans, suspensions and restores.
 
-## Deploy
+## Behaviour
 
-1. Open https://dash.cloudflare.com/ → **Workers & Pages** → **Create Worker**.
-2. Name it `cashclique-moderation`.
-3. Upload/connect the files in this folder. Set the Worker root directory to `cloudflare-moderation` if connecting the repository.
-4. Under Worker **Settings → Variables and Secrets**, add a secret named `FIREBASE_SERVICE_ACCOUNT_JSON` containing the full JSON key for a service account in the `cashclique-31718` Google Cloud project.
-5. Grant that service account permission to update Firebase Authentication users and read/write Firestore (Firebase Authentication Admin and Cloud Datastore User roles, or equivalent least-privilege roles).
-6. Keep the non-secret settings in `wrangler.toml`. Change `ALLOWED_ORIGIN` if the deployed CashClique site uses another origin.
-7. Deploy, copy the Worker URL, then set `MODERATION_API_URL` in `admin.html` to that URL plus `/moderate`.
+- **Suspend:** keeps the Firebase Authentication account enabled so the user can sign in to see the restriction and submit an appeal. The app must enforce the Firestore `accountStatus` restriction.
+- **Ban/deactivate:** disables the Firebase Authentication account and updates the Firestore user status. Existing refresh tokens are revoked.
+- **Restore/active:** re-enables the Firebase Authentication account and updates the Firestore status.
 
-**Never commit the service-account JSON or private key.** Store it only as a Cloudflare Worker secret.
+The Worker verifies the Firebase ID token, checks the server-side administrator email allowlist, enforces the exact CashClique website origin, and uses a Google service account to update Firebase Authentication and Firestore.
 
-## Test
+## Configure and deploy
 
-Use a test account to test suspend, restore, ban and unban. Confirm the Firebase Auth disabled state, `users/{uid}.accountStatus`, and `accountModerationLog`. View failures in the Worker Logs in Cloudflare.
+1. Create a Worker named `cashclique-moderation` from this folder.
+2. Set the non-secret variables in `wrangler.toml`.
+3. Add `FIREBASE_SERVICE_ACCOUNT_JSON` as a **Worker secret** in Cloudflare. It must be a service-account JSON key for project `cashclique-31718`. Never commit the JSON or paste its private key into chat.
+4. Grant the service account only the permissions required to update Firebase Authentication users and write the `users` and `accountModerationLog` Firestore documents. The exact IAM permissions should be verified against the APIs enabled in the project.
+5. Deploy the Worker and copy its actual `workers.dev` URL.
+6. Set `MODERATION_API_URL` in `admin.html` to the deployed URL plus `/moderate`.
 
-This Worker does not change Firestore security rules for report viewing/resolution. Those permissions remain controlled by the project's existing Firestore rules.
+## Test before production use
+
+Use a separate test account to verify:
+- suspend leaves Firebase Auth enabled and writes `accountStatus: "suspended"`;
+- ban disables Firebase Auth, revokes refresh tokens and writes `accountStatus: "banned"`;
+- restore re-enables Firebase Auth and writes `accountStatus: "active"`;
+- each action creates an `accountModerationLog` entry.
+
+Check Cloudflare Worker logs for server-side failures. Do not test destructive moderation against an administrator or a real user's account.
+
+This Worker does not alter report moderation, Firestore security rules, or unrelated application features.
