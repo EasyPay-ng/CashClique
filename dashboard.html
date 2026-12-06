@@ -2564,7 +2564,7 @@ document.getElementById("send-tip-btn").addEventListener("click", async () => {
             });
         });
         await sendNotification(currentTipData.ownerId, { type: "earning", title: `${currentUsername} sent you a $${recipientAmount.toFixed(2)} tip!`, fromUserId: currentUser.uid, postId: currentTipData.postId });
-        showToast(`Tip sent! $${recipientAmount.toFixed(2)} to creator (30% fee applied)`);
+        showToast("Tip sent successfully!");
         closeTipModal();
     } catch (e) { alert("Failed to send tip."); } finally { btn.disabled = false; btn.innerText = "Send Tip"; }
 });
