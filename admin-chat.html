@@ -887,9 +887,11 @@ body { background: var(--cc-soft, #f5f6f8); min-height: 100vh; display: flex; ov
     <div class="login-box">
         <h2 class="login-title">🔒 Admin Portal</h2>
         <div class="error-msg" id="error-msg"></div>
-        <input type="email" class="login-input" id="admin-email" placeholder="Admin Email" autocomplete="email">
-        <input type="password" class="login-input" id="admin-password" placeholder="Password" autocomplete="current-password">
-        <button class="login-btn" onclick="adminLogin()">Secure Login</button>
+        <form id="admin-login-form" onsubmit="event.preventDefault(); window.adminLogin();">
+            <input type="email" class="login-input" id="admin-email" placeholder="Admin Email" autocomplete="username" required>
+            <input type="password" class="login-input" id="admin-password" placeholder="Password" autocomplete="current-password" required>
+            <button type="submit" class="login-btn" id="admin-login-btn">Secure Login</button>
+        </form>
         <p style="text-align:center;margin-top:20px;font-size:12px;color:#888;">Authorized Personnel Only</p>
     </div>
 </div>
@@ -1026,6 +1028,32 @@ body { background: var(--cc-soft, #f5f6f8); min-height: 100vh; display: flex; ov
     <button class="close-modal">&times;</button>
     <img id="modalImage" src="" alt="Full size image">
 </div>
+<script>
+window.__adminLoginReady = false;
+window.__adminLoadError = '';
+window.adminLogin = function () {
+    var msg = document.getElementById('error-msg');
+    if (!msg) return;
+    msg.style.display = 'block';
+    msg.style.background = '#fef3c7';
+    msg.style.color = '#92400e';
+    msg.textContent = window.__adminLoadError || 'Admin panel is still loading (or failed to load). Please refresh the page, or check your connection and try again.';
+};
+window.addEventListener('error', function (e) {
+    if (window.__adminLoginReady) return;
+    var t = e && e.target;
+    var isScript = t && t.tagName === 'SCRIPT';
+    if (!isScript) return;
+    window.__adminLoadError = 'The admin panel could not finish loading. Please refresh the page, or check your connection and try again.';
+    var msg = document.getElementById('error-msg');
+    if (!msg) return;
+    msg.style.display = 'block';
+    msg.style.background = '#fef3c7';
+    msg.style.color = '#92400e';
+    msg.textContent = window.__adminLoadError;
+}, true);
+</script>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { 
@@ -1122,23 +1150,67 @@ function setupFilterTabs() {
 }
 
 // Login
+window.__adminLoginReady = true;
+// Clear any "still loading" warning that may have been shown before the module finished.
+(() => {
+    const _earlyMsg = document.getElementById("error-msg");
+    if (_earlyMsg && _earlyMsg.style.display === "block") {
+        const t = (_earlyMsg.textContent || "");
+        if (t.includes("still loading") || t.includes("could not finish loading")) {
+            _earlyMsg.style.display = "none";
+            _earlyMsg.textContent = "";
+            _earlyMsg.style.background = "var(--cc-soft, #ffebee)";
+            _earlyMsg.style.color = "#d32f2f";
+        }
+    }
+})();
 window.adminLogin = async () => {
-    const email = document.getElementById("admin-email").value.trim();
-    const password = document.getElementById("admin-password").value;
+    const emailInput = document.getElementById("admin-email");
+    const passwordInput = document.getElementById("admin-password");
     const errorMsg = document.getElementById("error-msg");
+    const btn = document.getElementById("admin-login-btn");
+    const email = (emailInput?.value || "").trim().toLowerCase();
+    const password = passwordInput?.value || "";
     errorMsg.style.display = "none";
+    errorMsg.style.background = "var(--cc-soft, #ffebee)";
+    errorMsg.style.color = "#d32f2f";
 
-    if (!AUTHORIZED_ADMINS.includes(email)) {
+    if (!email || !password) {
+        errorMsg.innerText = "Please enter your admin email and password.";
+        errorMsg.style.display = "block";
+        return;
+    }
+
+    const allowed = (typeof AUTHORIZED_ADMINS !== "undefined" ? AUTHORIZED_ADMINS : []).map(e => String(e).toLowerCase());
+    if (!allowed.includes(email)) {
         errorMsg.innerText = "Access Denied: Email not authorized";
         errorMsg.style.display = "block";
         return;
     }
 
+    const originalText = btn ? btn.textContent : "Secure Login";
+    if (btn) { btn.disabled = true; btn.textContent = "Signing in..."; }
+
     try { 
         await signInWithEmailAndPassword(auth, email, password); 
     } catch (e) { 
-        errorMsg.innerText = e.message || "Invalid email or password"; 
+        console.error("Admin login failed:", e);
+        const code = e && e.code ? String(e.code) : "";
+        let message = "Invalid email or password.";
+        if (code === "auth/invalid-email") message = "Invalid email address.";
+        else if (code === "auth/user-disabled") message = "This admin account has been disabled.";
+        else if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") message = "Invalid email or password.";
+        else if (code === "auth/too-many-requests") message = "Too many failed attempts. Please wait a bit and try again.";
+        else if (code === "auth/network-request-failed") message = "Network error. Check your connection and try again.";
+        else if (code === "auth/unauthorized-domain") message = "This domain is not authorized for sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.";
+        else if (code === "auth/invalid-api-key" || code === "auth/api-key-not-valid.-please-pass-a-valid-api-key.") message = "Firebase configuration error (invalid API key).";
+        else if (code === "auth/configuration-not-found") message = "Email/password sign-in is not enabled for this Firebase project.";
+        else if (code === "auth/operation-not-allowed") message = "Email/password sign-in is not enabled in Firebase Authentication.";
+        else if (code) message = `Login failed (${code}). Please try again.`;
+        errorMsg.innerText = message;
         errorMsg.style.display = "block"; 
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = originalText; }
     }
 };
 
