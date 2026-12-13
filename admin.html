@@ -1150,7 +1150,11 @@ window.confirmAccountModeration = async () => {
         let message = error && error.message ? error.message : "Account status could not be updated.";
         if (message.includes("Render moderation API URL has not been configured")) {
             message = "The Render moderation API URL has not been configured yet.";
-        } else if (error && error.status === 401) {\n            message = "Your administrator session expired. Please sign in again.";\n        } else if (error && error.status === 403) {\n            message = "Your administrator account is not authorized to perform this action.";\n        } else if (code.includes("functions/not-found") || code.includes("functions/unavailable")) {
+        } else if (error && error.status === 401) {
+            message = "Your administrator session expired. Please sign in again.";
+        } else if (error && error.status === 403) {
+            message = "Your administrator account is not authorized to perform this action.";
+        } else if (code.includes("functions/not-found") || code.includes("functions/unavailable")) {
             message = "The account moderation service is not available. Deploy the moderateAccount Cloud Function and try again.";
         } else if (code.includes("functions/internal")) {
             message = "The server could not complete this moderation action. Check the moderateAccount Cloud Function logs in Firebase Console.";
