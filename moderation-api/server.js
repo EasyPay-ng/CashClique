@@ -71,15 +71,29 @@ app.post("/moderate", async (req, res) => {
     }
 
     const auth = admin.auth();
-    const authUser = await auth.getUser(userId);
     const shouldDisable = status === "banned" || status === "deactivated";
     const now = admin.firestore.FieldValue.serverTimestamp();
     const statusReason = reason || "Access restored by administrator";
 
+    // Read the account first: the previous state is needed to put a disabled
+    // account back the way it was when the profile cannot be saved.
+    let authUser = null;
+    try {
+      authUser = await auth.getUser(userId);
+    } catch (error) {
+      // An orphaned Firestore profile may no longer have an Auth record. The
+      // app-level status can still be restored, so do not fail the request.
+      if (!error || error.code !== "auth/user-not-found") throw error;
+    }
+
     // Update Auth first, then persist the profile and audit log. If Firestore
-    // fails, attempt to restore the previous Auth disabled state.
-    await auth.updateUser(userId, { disabled: shouldDisable });
-    if (shouldDisable) await auth.revokeRefreshTokens(userId);
+    // fails, attempt to restore the previous Auth disabled state. Setting
+    // `disabled: false` re-enables a banned account, which is what restoring
+    // access depends on.
+    if (authUser) {
+      await auth.updateUser(userId, { disabled: shouldDisable });
+      if (shouldDisable) await auth.revokeRefreshTokens(userId);
+    }
 
     try {
       const batch = db.batch();
@@ -98,8 +112,26 @@ app.post("/moderate", async (req, res) => {
       });
       await batch.commit();
     } catch (writeError) {
-      try { await auth.updateUser(userId, { disabled: authUser.disabled }); } catch (_) {}
+      if (authUser) {
+        try { await auth.updateUser(userId, { disabled: authUser.disabled }); } catch (_) {}
+      }
       throw writeError;
+    }
+
+    if (status === "active") {
+      // Let the member know their access is back. Their sessions were revoked
+      // when the account was restricted, so they have to sign in again.
+      try {
+        await db.collection("users").doc(userId).collection("notifications").add({
+          type: "account_status",
+          title: "Your account access was restored",
+          message: "An administrator restored access to your CashClique account. Please sign in again to continue.",
+          read: false,
+          timestamp: admin.firestore.FieldValue.serverTimestamp()
+        });
+      } catch (notifyError) {
+        console.warn("Could not notify the restored member:", notifyError.code || notifyError.message || notifyError);
+      }
     }
 
     return res.json({ ok: true, userId, status, authDisabled: shouldDisable });

@@ -250,7 +250,9 @@ export function makeFirestore(posts) {
 export function runDashboard(posts, overrides = {}) {
     const html = readFileSync(new URL("../dashboard.html", import.meta.url), "utf8");
     const start = html.indexOf('<script type="module">') + '<script type="module">'.length;
-    const script = html.slice(start, html.lastIndexOf("</script>"));
+    // Only the module block is under test: the page also ships plain scripts
+    // (the PWA install helper) that must not be pulled into the module source.
+    const script = html.slice(start, html.indexOf("</script>", start));
     // Drop the CDN import statements: every name they provide is stubbed below.
     const source = script.replace(/^import[\s\S]*?from\s+"[^"]+";\s*$/gm, "");
 
