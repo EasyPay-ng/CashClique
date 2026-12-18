@@ -72,13 +72,32 @@ exports.moderateAccount = registerCallable(async (data, context) => {
   }
 
   const authDisabled = status === "banned" || status === "deactivated";
+
+  // Read the account first: the previous state is needed to put a disabled
+  // account back the way it was when the profile cannot be saved.
+  let previousDisabled = false;
+  let authExists = true;
   try {
-    await admin.auth().updateUser(userId, { disabled: authDisabled });
-    if (authDisabled) await admin.auth().revokeRefreshTokens(userId);
+    const existing = await admin.auth().getUser(userId);
+    previousDisabled = existing.disabled === true;
   } catch (error) {
-    // An orphaned Firestore profile may no longer have an Auth record. Keep its
-    // app-level status accurate, but surface every other Admin Auth failure.
-    if (error && error.code !== "auth/user-not-found") {
+    if (error && error.code === "auth/user-not-found") {
+      // An orphaned Firestore profile may no longer have an Auth record. Keep
+      // its app-level status accurate, but surface every other failure.
+      authExists = false;
+    } else {
+      logger.error("moderateAccount: Auth lookup failed", { userId, status, code: error.code || "" });
+      throw new functions.https.HttpsError("internal", "The authentication account could not be read.");
+    }
+  }
+
+  if (authExists) {
+    try {
+      // `disabled: false` re-enables a banned or deactivated account, which is
+      // what restoring access depends on.
+      await admin.auth().updateUser(userId, { disabled: authDisabled });
+      if (authDisabled) await admin.auth().revokeRefreshTokens(userId);
+    } catch (error) {
       logger.error("moderateAccount: Auth update failed", { userId, status, code: error.code || "" });
       throw new functions.https.HttpsError("internal", "The authentication account could not be updated.");
     }
@@ -94,7 +113,17 @@ exports.moderateAccount = registerCallable(async (data, context) => {
     banned: status === "banned",
     deactivated: status === "deactivated"
   };
-  await db.collection("users").doc(userId).set(statusData, { merge: true });
+  try {
+    await db.collection("users").doc(userId).set(statusData, { merge: true });
+  } catch (error) {
+    // Keep Auth and the stored status in step: if the profile could not be
+    // saved, put the authentication account back the way it was.
+    if (authExists) {
+      try { await admin.auth().updateUser(userId, { disabled: previousDisabled }); } catch (_) {}
+    }
+    logger.error("moderateAccount: could not save the account status", { userId, status, code: error.code || "" });
+    throw new functions.https.HttpsError("internal", "The account status could not be saved.");
+  }
   await db.collection("accountModerationLog").add({
     userId,
     status,
@@ -103,6 +132,22 @@ exports.moderateAccount = registerCallable(async (data, context) => {
     adminEmail,
     createdAt: changedAt
   });
+
+  if (status === "active") {
+    // Let the member know their access is back. Their sessions were revoked
+    // when the account was restricted, so they have to sign in again.
+    try {
+      await db.collection("users").doc(userId).collection("notifications").add({
+        type: "account_status",
+        title: "Your account access was restored",
+        message: "An administrator restored access to your CashClique account. Please sign in again to continue.",
+        read: false,
+        timestamp: admin.firestore.FieldValue.serverTimestamp()
+      });
+    } catch (error) {
+      logger.warn("moderateAccount: could not notify the member", { userId, code: error.code || "" });
+    }
+  }
 
   return { ok: true, userId, status, authDisabled };
 });

@@ -578,6 +578,7 @@ window.addEventListener('error', function (e) {
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, query, where, updateDoc, addDoc, serverTimestamp, increment, getDoc, getDocs, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 
 let normalizeAccountStatus = (userData = {}) => {
     if (userData && userData.banned === true) return "banned";
@@ -595,6 +596,134 @@ try {
     console.warn("account-status.js could not be loaded, using fallback.", e);
 }
 
+// The moderation helpers live in a shared module so they can be unit tested.
+// A failed import must not take the whole admin panel down, so a working
+// fallback is kept inline.
+let createModerationTransports = ({ apiUrl, getIdToken, callable } = {}) => {
+    const transports = [];
+    if (apiUrl) {
+        transports.push({
+            name: "moderation API",
+            run: async (payload) => {
+                if (apiUrl.includes("YOUR-RENDER-SERVICE")) {
+                    const error = new Error("The moderation API URL has not been configured yet.");
+                    error.serviceUnavailable = true;
+                    throw error;
+                }
+                const idToken = await getIdToken();
+                let response;
+                try {
+                    response = await fetch(apiUrl, {
+                        method: "POST",
+                        headers: { "Authorization": `Bearer ${idToken}`, "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                } catch (cause) {
+                    const error = new Error(`The moderation API could not be reached (${(cause && cause.message) || "network error"}).`);
+                    error.serviceUnavailable = true;
+                    throw error;
+                }
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.ok !== true) {
+                    const error = new Error(result.error || `Moderation request failed (HTTP ${response.status}).`);
+                    error.status = response.status;
+                    error.serviceUnavailable = response.status >= 500;
+                    throw error;
+                }
+                return result;
+            }
+        });
+    }
+    if (typeof callable === "function") {
+        transports.push({
+            name: "moderation function",
+            run: async (payload) => {
+                const result = await callable(payload);
+                const data = result && result.data;
+                if (!data || data.ok !== true) throw new Error("The moderation function did not confirm the change.");
+                return data;
+            }
+        });
+    }
+    return transports;
+};
+let buildModerationPayload = (userId, status, reason) => {
+    const cleanUserId = String(userId || "").trim();
+    const cleanStatus = String(status || "").trim().toLowerCase();
+    const cleanReason = String(reason || "").trim().slice(0, 500);
+    if (!cleanUserId) throw new Error("A member must be selected before the account status can be changed.");
+    if (!["active", "suspended", "banned", "deactivated"].includes(cleanStatus)) {
+        throw new Error("Choose a valid account status before continuing.");
+    }
+    if (cleanStatus !== "active" && cleanReason.length < 3) {
+        throw new Error("Provide a reason of at least 3 characters for this action.");
+    }
+    return { userId: cleanUserId, status: cleanStatus, reason: cleanReason };
+};
+let runModerationTransports = async (transports, payload) => {
+    const failures = [];
+    for (const transport of (transports || []).filter(item => item && typeof item.run === "function")) {
+        try {
+            const result = await transport.run(payload);
+            if (result && result.ok === true) return { result, transport: transport.name };
+            failures.push({ name: transport.name, error: new Error("The moderation service did not confirm the change.") });
+        } catch (error) {
+            failures.push({ name: transport.name, error });
+            const code = String((error && error.code) || "").toLowerCase();
+            const status = Number((error && error.status) || 0);
+            const unavailable = typeof error?.serviceUnavailable === "boolean"
+                ? error.serviceUnavailable
+                : [404, 502, 503, 504].includes(status)
+                    || ["not-found", "unavailable", "deadline-exceeded", "internal"].some(part => code.includes(part));
+            if (!unavailable) break;
+        }
+    }
+    const error = new Error(failures.map(item => `${item.name}: ${(item.error && item.error.message) || "unknown error"}`).join(" — "));
+    error.failures = failures;
+    throw error;
+};
+let moderationFailureMessage = error => {
+    const failures = (error && Array.isArray(error.failures) && error.failures.length)
+        ? error.failures
+        : [{ name: "moderation service", error }];
+    const hasMessage = needle => failures.some(item => String((item.error && item.error.message) || "").toLowerCase().includes(needle));
+    const hasCode = needle => failures.some(item => String((item.error && item.error.code) || "").toLowerCase().includes(needle));
+    const hasStatus = value => failures.some(item => Number((item.error && item.error.status) || 0) === value);
+    if (hasMessage("origin not allowed")) {
+        return "The moderation service rejected this site's origin. Add this site's origin to ALLOWED_ORIGIN on the moderation service (scheme and host only, no path).";
+    }
+    if (hasMessage("may not administer firebase authentication")) {
+        return "The moderation service cannot administer Firebase Authentication. Give its service account the Firebase Authentication Admin role.";
+    }
+    if (hasMessage("not connected to firebase")) {
+        return "The moderation service is not connected to Firebase. Check FIREBASE_SERVICE_ACCOUNT_JSON on the service.";
+    }
+    if (hasMessage("could not be reached")) {
+        return "The moderation service could not be reached. Check that it is deployed and awake, then try again.";
+    }
+    if (hasCode("permission-denied") || hasStatus(403)) {
+        return "Your administrator account is not authorized to perform this action.";
+    }
+    if (hasCode("id-token-expired") || hasCode("invalid-id-token") || hasCode("revoked-id-token") || hasStatus(401)) {
+        return "Your administrator session expired. Please sign in again.";
+    }
+    if (hasCode("not-found") || hasCode("unavailable") || hasCode("deadline-exceeded")) {
+        return "The account moderation service is not available. Check that the moderation service is deployed and reachable (open its /health endpoint), then try again.";
+    }
+    return `The account moderation service could not complete the request. ${(error && error.message) || ""}`.trim();
+};
+try {
+    const _moderationActions = await import("./js/moderation-actions.js");
+    if (_moderationActions && typeof _moderationActions.runModerationTransports === "function") {
+        buildModerationPayload = _moderationActions.buildModerationPayload;
+        runModerationTransports = _moderationActions.runModerationTransports;
+        moderationFailureMessage = _moderationActions.moderationFailureMessage;
+        createModerationTransports = _moderationActions.createModerationTransports;
+    }
+} catch (e) {
+    console.warn("moderation-actions.js could not be loaded, using fallback.", e);
+}
+
 const firebaseConfig = {
     apiKey: "AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
     authDomain: "cashclique-31718.firebaseapp.com",
@@ -607,6 +736,8 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const cloudFunctions = getFunctions(app);
+const moderateAccountCallable = httpsCallable(cloudFunctions, "moderateAccount");
 const MODERATION_API_URL = "https://cashclique-moderation.onrender.com/moderate";
 
 const ALLOWED_ADMIN_EMAILS = ["beniwealth70@gmail.com", "baasituoppor01@gmail.com"];
@@ -1162,7 +1293,7 @@ window.filterUsers = () => {
 const moderationCopy = {
     active: {
         title: "Restore Account Access",
-        help: "The member will regain access immediately. Banned or deactivated Firebase Auth accounts will also be re-enabled.",
+        help: "The member will regain access immediately. Banned or deactivated Firebase Auth accounts will also be re-enabled, so they only have to sign in again.",
         button: "Restore access",
         className: "btn-success"
     },
@@ -1205,27 +1336,48 @@ window.openAccountModeration = (userId, status) => {
     document.getElementById("account-moderation-modal").classList.add("active");
 };
 
+/*
+ * Every moderation change has to reach a server that can disable or re-enable
+ * the member's Firebase Authentication account, otherwise a "restore" only
+ * clears the app-side status and the member stays locked out.
+ *
+ * The hosted moderation API is the service this project uses. The
+ * `moderateAccount` Cloud Function is kept as a fallback for deployments that
+ * run the project's own Functions. The first transport that answers wins, so
+ * one service being down no longer leaves the panel unable to ban or unban.
+ */
+const moderationTransports = createModerationTransports({
+    apiUrl: MODERATION_API_URL,
+    // A fresh token avoids a revoked or expired one after a long admin session.
+    getIdToken: async () => {
+        const activeUser = auth.currentUser;
+        if (!activeUser) throw new Error("Your administrator session has expired. Please sign in again.");
+        return activeUser.getIdToken(true);
+    },
+    callable: moderateAccountCallable
+});
+
+// Keep the panel in step with the change the server just confirmed, so the
+// member no longer shows as banned while the next snapshot is on its way.
+function applyLocalAccountStatus(userId, status, reason) {
+    const user = allUsers[userId];
+    if (!user) return;
+    user.accountStatus = status;
+    user.banned = status === "banned";
+    user.suspended = status === "suspended";
+    user.deactivated = status === "deactivated";
+    if (reason) user.accountStatusReason = reason;
+    const restricted = Object.values(allUsers).filter(item => normalizeAccountStatus(item) !== "active").length;
+    const counter = document.getElementById("restricted-users");
+    if (counter) counter.innerText = restricted;
+    try { filterUsers(); } catch (e) { console.warn("Could not refresh the user table.", e); }
+}
+
 async function applyAccountStatus(userId, status, reason) {
-    if (MODERATION_API_URL.includes("YOUR-RENDER-SERVICE")) {
-        throw new Error("The Render moderation API URL has not been configured yet.");
-    }
-    const activeUser = auth.currentUser;
-    if (!activeUser) throw new Error("Your administrator session has expired. Please sign in again.");
-    const idToken = await activeUser.getIdToken();
-    const response = await fetch(MODERATION_API_URL, {
-        method: "POST",
-        headers: {
-            "Authorization": `Bearer ${idToken}`,
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ userId, status, reason })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || result.ok !== true) {
-        const error = new Error(result.error || `Moderation request failed (HTTP ${response.status}).`);
-        error.status = response.status;
-        throw error;
-    }
+    const payload = buildModerationPayload(userId, status, reason);
+    const { result, transport } = await runModerationTransports(moderationTransports, payload);
+    console.info(`Account status "${payload.status}" for ${payload.userId} was handled by the ${transport}.`);
+    applyLocalAccountStatus(userId, payload.status, payload.reason);
     return result;
 }
 
@@ -1245,25 +1397,12 @@ window.confirmAccountModeration = async () => {
         closeModal("account-moderation-modal");
         closeOverlay("details-overlay");
         pendingModeration = null;
-        alert(`Account status updated to ${status}.`);
+        alert(status === "active"
+            ? "Access restored. The member can sign in again with their usual details."
+            : `Account status updated to ${status}.`);
     } catch (error) {
         console.error("Account moderation failed:", { code: error && error.code, message: error && error.message, details: error && error.details, error });
-        const code = String(error && error.code || "");
-        let message = error && error.message ? error.message : "Account status could not be updated.";
-        if (message.includes("Render moderation API URL has not been configured")) {
-            message = "The Render moderation API URL has not been configured yet.";
-        } else if (error && error.status === 401) {
-            message = "Your administrator session expired. Please sign in again.";
-        } else if (error && error.status === 403) {
-            message = "Your administrator account is not authorized to perform this action.";
-        } else if (code.includes("functions/not-found") || code.includes("functions/unavailable")) {
-            message = "The account moderation service is not available. Deploy the moderateAccount Cloud Function and try again.";
-        } else if (code.includes("functions/internal")) {
-            message = "The server could not complete this moderation action. Check the moderateAccount Cloud Function logs in Firebase Console.";
-        } else if (code.includes("functions/permission-denied")) {
-            message = "Your administrator account is not authorized to perform this action.";
-        }
-        alert(message);
+        alert(moderationFailureMessage(error));
         button.disabled = false;
         button.innerHTML = `<i class="fas fa-check"></i> ${copy.button}`;
     }
@@ -1338,7 +1477,7 @@ window.resolveAccountAppeal = async (appealId, decision) => {
         });
     } catch (error) {
         console.error("Could not resolve appeal:", error);
-        alert("The appeal could not be updated. Try again.");
+        alert(moderationFailureMessage(error));
     }
 };
 
