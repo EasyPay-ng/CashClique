@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import {
     MODERATION_STATUSES,
     buildModerationPayload,
+    createModerationTransports,
     isModerationStatus,
     isServiceUnavailable,
     moderationFailureMessage,
@@ -38,49 +39,49 @@ test("a moderation request is sent to the first service that answers", async () 
     const calls = [];
     const { result, transport } = await runModerationTransports([
         {
-            name: "moderation function",
-            run: async payload => {
-                calls.push(["function", payload]);
-                return { ok: true, status: payload.status };
-            }
-        },
-        {
             name: "moderation API",
             run: async payload => {
                 calls.push(["api", payload]);
                 return { ok: true, status: payload.status };
             }
+        },
+        {
+            name: "moderation function",
+            run: async payload => {
+                calls.push(["function", payload]);
+                return { ok: true, status: payload.status };
+            }
         }
     ], { userId: "uid-1", status: "active", reason: "" });
 
-    assert.equal(transport, "moderation function");
+    assert.equal(transport, "moderation API");
     assert.equal(result.ok, true);
-    assert.deepEqual(calls.map(call => call[0]), ["function"]);
+    assert.deepEqual(calls.map(call => call[0]), ["api"]);
 });
 
 test("a moderation service that is not deployed falls through to the next one", async () => {
     const attempted = [];
     const { transport } = await runModerationTransports([
         {
-            name: "moderation function",
+            name: "moderation API",
             run: async () => {
-                attempted.push("function");
-                const error = new Error("The function could not be found.");
-                error.code = "functions/not-found";
+                attempted.push("api");
+                const error = new Error("The moderation API could not be reached (network error).");
+                error.serviceUnavailable = true;
                 throw error;
             }
         },
         {
-            name: "moderation API",
+            name: "moderation function",
             run: async () => {
-                attempted.push("api");
+                attempted.push("function");
                 return { ok: true, status: "active" };
             }
         }
     ], { userId: "uid-1", status: "active", reason: "" });
 
-    assert.deepEqual(attempted, ["function", "api"]);
-    assert.equal(transport, "moderation API");
+    assert.deepEqual(attempted, ["api", "function"]);
+    assert.equal(transport, "moderation function");
 });
 
 test("a refused moderation request is not retried and reports why it failed", async () => {
@@ -148,7 +149,7 @@ test("a service that is missing is told apart from a refused request", () => {
 test("a failed moderation request explains what the admin can do", () => {
     const notFound = new Error("The function could not be found.");
     notFound.code = "functions/not-found";
-    assert.match(moderationFailureMessage({ failures: [{ name: "moderation function", error: notFound }] }), /firebase deploy --only functions/i);
+    assert.match(moderationFailureMessage({ failures: [{ name: "moderation function", error: notFound }] }), /not available/i);
 
     const forbidden = new Error("Administrator access is required.");
     forbidden.status = 403;
@@ -158,9 +159,62 @@ test("a failed moderation request explains what the admin can do", () => {
     expired.status = 401;
     assert.match(moderationFailureMessage({ failures: [{ name: "moderation API", error: expired }] }), /sign in again/i);
 
-    const origin = new Error("Origin not allowed");
+    const origin = new Error("Origin not allowed: https://cashclique.name.ng.");
     origin.status = 403;
     assert.match(moderationFailureMessage({ failures: [{ name: "moderation API", error: origin }] }), /ALLOWED_ORIGIN/);
+
+    const noRole = new Error("This service may not administer Firebase Authentication.");
+    assert.match(moderationFailureMessage({ failures: [{ name: "moderation API", error: noRole }] }), /Firebase Authentication Admin role/i);
+
+    const noFirebase = new Error("This service is not connected to Firebase.");
+    assert.match(moderationFailureMessage({ failures: [{ name: "moderation API", error: noFirebase }] }), /FIREBASE_SERVICE_ACCOUNT_JSON/i);
+
+    const unreachable = new Error("The moderation API could not be reached (network error).");
+    assert.match(moderationFailureMessage({ failures: [{ name: "moderation API", error: unreachable }] }), /could not be reached/i);
+});
+
+test("the hosted moderation API is tried before the Cloud Function", async () => {
+    const calls = [];
+    const transports = createModerationTransports({
+        apiUrl: "https://moderation.example.com/moderate",
+        getIdToken: async () => "token",
+        callable: async () => {
+            calls.push("function");
+            return { data: { ok: true } };
+        }
+    });
+
+    assert.deepEqual(transports.map(transport => transport.name), ["moderation API", "moderation function"]);
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+        calls.push("api");
+        return { ok: true, status: 200, json: async () => ({ ok: true, status: "active" }) };
+    };
+    try {
+        const { transport, result } = await runModerationTransports(transports, { userId: "uid-1", status: "active", reason: "" });
+        assert.equal(transport, "moderation API");
+        assert.equal(result.ok, true);
+        assert.deepEqual(calls, ["api"]);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test("an unreachable moderation API falls through to the next transport", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error("Failed to fetch"); };
+    try {
+        const transports = createModerationTransports({
+            apiUrl: "https://moderation.example.com/moderate",
+            getIdToken: async () => "token",
+            callable: async () => ({ data: { ok: true, status: "active" } })
+        });
+        const { transport } = await runModerationTransports(transports, { userId: "uid-1", status: "active", reason: "" });
+        assert.equal(transport, "moderation function");
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
 });
 
 test("the admin panel can restore a banned member through a server-side service", () => {

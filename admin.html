@@ -599,6 +599,54 @@ try {
 // The moderation helpers live in a shared module so they can be unit tested.
 // A failed import must not take the whole admin panel down, so a working
 // fallback is kept inline.
+let createModerationTransports = ({ apiUrl, getIdToken, callable } = {}) => {
+    const transports = [];
+    if (apiUrl) {
+        transports.push({
+            name: "moderation API",
+            run: async (payload) => {
+                if (apiUrl.includes("YOUR-RENDER-SERVICE")) {
+                    const error = new Error("The moderation API URL has not been configured yet.");
+                    error.serviceUnavailable = true;
+                    throw error;
+                }
+                const idToken = await getIdToken();
+                let response;
+                try {
+                    response = await fetch(apiUrl, {
+                        method: "POST",
+                        headers: { "Authorization": `Bearer ${idToken}`, "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                } catch (cause) {
+                    const error = new Error(`The moderation API could not be reached (${(cause && cause.message) || "network error"}).`);
+                    error.serviceUnavailable = true;
+                    throw error;
+                }
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.ok !== true) {
+                    const error = new Error(result.error || `Moderation request failed (HTTP ${response.status}).`);
+                    error.status = response.status;
+                    error.serviceUnavailable = response.status >= 500;
+                    throw error;
+                }
+                return result;
+            }
+        });
+    }
+    if (typeof callable === "function") {
+        transports.push({
+            name: "moderation function",
+            run: async (payload) => {
+                const result = await callable(payload);
+                const data = result && result.data;
+                if (!data || data.ok !== true) throw new Error("The moderation function did not confirm the change.");
+                return data;
+            }
+        });
+    }
+    return transports;
+};
 let buildModerationPayload = (userId, status, reason) => {
     const cleanUserId = String(userId || "").trim();
     const cleanStatus = String(status || "").trim().toLowerCase();
@@ -642,7 +690,16 @@ let moderationFailureMessage = error => {
     const hasCode = needle => failures.some(item => String((item.error && item.error.code) || "").toLowerCase().includes(needle));
     const hasStatus = value => failures.some(item => Number((item.error && item.error.status) || 0) === value);
     if (hasMessage("origin not allowed")) {
-        return "The moderation service rejected this site's origin. Set ALLOWED_ORIGIN on the moderation service to this site's exact origin (scheme and host, no path).";
+        return "The moderation service rejected this site's origin. Add this site's origin to ALLOWED_ORIGIN on the moderation service (scheme and host only, no path).";
+    }
+    if (hasMessage("may not administer firebase authentication")) {
+        return "The moderation service cannot administer Firebase Authentication. Give its service account the Firebase Authentication Admin role.";
+    }
+    if (hasMessage("not connected to firebase")) {
+        return "The moderation service is not connected to Firebase. Check FIREBASE_SERVICE_ACCOUNT_JSON on the service.";
+    }
+    if (hasMessage("could not be reached")) {
+        return "The moderation service could not be reached. Check that it is deployed and awake, then try again.";
     }
     if (hasCode("permission-denied") || hasStatus(403)) {
         return "Your administrator account is not authorized to perform this action.";
@@ -651,7 +708,7 @@ let moderationFailureMessage = error => {
         return "Your administrator session expired. Please sign in again.";
     }
     if (hasCode("not-found") || hasCode("unavailable") || hasCode("deadline-exceeded")) {
-        return "The account moderation service is not available. Deploy the moderateAccount Cloud Function (firebase deploy --only functions) or host the moderation API, then try again.";
+        return "The account moderation service is not available. Check that the moderation service is deployed and reachable (open its /health endpoint), then try again.";
     }
     return `The account moderation service could not complete the request. ${(error && error.message) || ""}`.trim();
 };
@@ -661,6 +718,7 @@ try {
         buildModerationPayload = _moderationActions.buildModerationPayload;
         runModerationTransports = _moderationActions.runModerationTransports;
         moderationFailureMessage = _moderationActions.moderationFailureMessage;
+        createModerationTransports = _moderationActions.createModerationTransports;
     }
 } catch (e) {
     console.warn("moderation-actions.js could not be loaded, using fallback.", e);
@@ -1283,54 +1341,21 @@ window.openAccountModeration = (userId, status) => {
  * the member's Firebase Authentication account, otherwise a "restore" only
  * clears the app-side status and the member stays locked out.
  *
- * Two transports are available:
- *   1. the `moderateAccount` Cloud Function, deployed with this project's own
- *      Functions deployment, and
- *   2. the optional Render moderation API.
- * The first one that answers wins, so a service that is not deployed yet no
- * longer leaves the panel unable to ban or unban anybody.
+ * The hosted moderation API is the service this project uses. The
+ * `moderateAccount` Cloud Function is kept as a fallback for deployments that
+ * run the project's own Functions. The first transport that answers wins, so
+ * one service being down no longer leaves the panel unable to ban or unban.
  */
-const moderationTransports = [
-    {
-        name: "moderation function",
-        run: async (payload) => {
-            const result = await moderateAccountCallable(payload);
-            const data = result && result.data;
-            if (!data || data.ok !== true) throw new Error("The moderation function did not confirm the change.");
-            return data;
-        }
+const moderationTransports = createModerationTransports({
+    apiUrl: MODERATION_API_URL,
+    // A fresh token avoids a revoked or expired one after a long admin session.
+    getIdToken: async () => {
+        const activeUser = auth.currentUser;
+        if (!activeUser) throw new Error("Your administrator session has expired. Please sign in again.");
+        return activeUser.getIdToken(true);
     },
-    {
-        name: "moderation API",
-        run: async (payload) => {
-            if (!MODERATION_API_URL || MODERATION_API_URL.includes("YOUR-RENDER-SERVICE")) {
-                const error = new Error("The moderation API URL has not been configured yet.");
-                error.serviceUnavailable = true;
-                throw error;
-            }
-            const activeUser = auth.currentUser;
-            if (!activeUser) throw new Error("Your administrator session has expired. Please sign in again.");
-            // A fresh token avoids a revoked/expired one after a long admin session.
-            const idToken = await activeUser.getIdToken(true);
-            const response = await fetch(MODERATION_API_URL, {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${idToken}`,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(payload)
-            });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok || result.ok !== true) {
-                const error = new Error(result.error || `Moderation request failed (HTTP ${response.status}).`);
-                error.status = response.status;
-                error.serviceUnavailable = response.status >= 500;
-                throw error;
-            }
-            return result;
-        }
-    }
-];
+    callable: moderateAccountCallable
+});
 
 // Keep the panel in step with the change the server just confirmed, so the
 // member no longer shows as banned while the next snapshot is on its way.

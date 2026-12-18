@@ -44,6 +44,76 @@ export function isModerationStatus(status) {
 }
 
 /**
+ * Build the transports the admin panel sends a moderation request through.
+ *
+ * The hosted moderation API is the primary service, because that is where
+ * this project hosts moderation. The `moderateAccount` Cloud Function is kept
+ * as a fallback for deployments that run the project's own Functions.
+ */
+export function createModerationTransports({ apiUrl, getIdToken, callable } = {}) {
+    const transports = [];
+
+    if (apiUrl) {
+        transports.push({
+            name: "moderation API",
+            run: async (payload) => {
+                if (apiUrl.includes("YOUR-RENDER-SERVICE")) {
+                    const error = new Error("The moderation API URL has not been configured yet.");
+                    error.serviceUnavailable = true;
+                    throw error;
+                }
+                let idToken;
+                try {
+                    // An expired administrator session is not a service problem,
+                    // so it is reported as-is instead of trying another transport.
+                    idToken = await getIdToken();
+                } catch (cause) {
+                    throw cause;
+                }
+                let response;
+                try {
+                    response = await fetch(apiUrl, {
+                        method: "POST",
+                        headers: {
+                            "Authorization": `Bearer ${idToken}`,
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                } catch (cause) {
+                    // The service is unreachable: another transport may still work.
+                    const error = new Error(`The moderation API could not be reached (${(cause && cause.message) || "network error"}).`);
+                    error.serviceUnavailable = true;
+                    throw error;
+                }
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.ok !== true) {
+                    const error = new Error(result.error || `Moderation request failed (HTTP ${response.status}).`);
+                    error.status = response.status;
+                    error.serviceUnavailable = response.status >= 500;
+                    throw error;
+                }
+                return result;
+            }
+        });
+    }
+
+    if (typeof callable === "function") {
+        transports.push({
+            name: "moderation function",
+            run: async (payload) => {
+                const result = await callable(payload);
+                const data = result && result.data;
+                if (!data || data.ok !== true) throw new Error("The moderation function did not confirm the change.");
+                return data;
+            }
+        });
+    }
+
+    return transports;
+}
+
+/**
  * Validate and normalise a moderation request before it leaves the browser.
  */
 export function buildModerationPayload(userId, status, reason) {
@@ -133,7 +203,16 @@ export function moderationFailureMessage(error) {
         Number((item.error && item.error.status) || 0) === value);
 
     if (hasMessage("origin not allowed")) {
-        return "The moderation service rejected this site's origin. Set ALLOWED_ORIGIN on the moderation service to this site's exact origin (scheme and host, no path).";
+        return "The moderation service rejected this site's origin. Add this site's origin to ALLOWED_ORIGIN on the moderation service (scheme and host only, no path).";
+    }
+    if (hasMessage("may not administer firebase authentication")) {
+        return "The moderation service cannot administer Firebase Authentication. Give its service account the Firebase Authentication Admin role.";
+    }
+    if (hasMessage("not connected to firebase")) {
+        return "The moderation service is not connected to Firebase. Check FIREBASE_SERVICE_ACCOUNT_JSON on the service.";
+    }
+    if (hasMessage("could not be reached")) {
+        return "The moderation service could not be reached. Check that it is deployed and awake, then try again.";
     }
     if (hasCode("permission-denied") || hasStatus(403)) {
         return "Your administrator account is not authorized to perform this action.";
@@ -142,7 +221,7 @@ export function moderationFailureMessage(error) {
         return "Your administrator session expired. Please sign in again.";
     }
     if (hasCode("not-found") || hasCode("unavailable") || hasCode("deadline-exceeded")) {
-        return "The account moderation service is not available. Deploy the moderateAccount Cloud Function (firebase deploy --only functions) or host the moderation API, then try again.";
+        return "The account moderation service is not available. Check that the moderation service is deployed and reachable (open its /health endpoint), then try again.";
     }
     return `The account moderation service could not complete the request. ${describeModerationFailure(failures)}`;
 }

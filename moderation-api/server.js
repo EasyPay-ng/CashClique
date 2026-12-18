@@ -6,10 +6,17 @@ app.use(express.json({ limit: "32kb" }));
 
 const PORT = process.env.PORT || 10000;
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "cashclique-31718";
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
 const ADMIN_EMAILS = new Set(
   (process.env.ADMIN_EMAILS || "beniwealth70@gmail.com,baasituoppor01@gmail.com")
     .split(",").map(v => v.trim().toLowerCase()).filter(Boolean)
+);
+
+// One or more origins may be listed, separated by commas. The value has to
+// match the origin the admin panel is served from (scheme and host only), or
+// every request from the panel is refused with "Origin not allowed".
+const allowedOrigins = new Set(
+  String(process.env.ALLOWED_ORIGIN || "")
+    .split(",").map(v => v.trim().replace(/\/+$/, "")).filter(Boolean)
 );
 
 function getServiceAccount() {
@@ -20,33 +27,65 @@ function getServiceAccount() {
   return parsed;
 }
 
-if (!admin.apps.length) {
-  const credential = admin.credential.cert(getServiceAccount());
-  admin.initializeApp({ credential, projectId: PROJECT_ID });
+// A service that cannot reach Firebase still has to start, so the health
+// endpoint can explain the problem instead of the service crash-looping.
+let firebaseReady = false;
+try {
+  if (!admin.apps.length) {
+    const credential = admin.credential.cert(getServiceAccount());
+    admin.initializeApp({ credential, projectId: PROJECT_ID });
+  }
+  firebaseReady = true;
+} catch (error) {
+  const detail = error && error.message ? error.message : String(error);
+  console.error("Firebase Admin could not be initialised:", detail);
+  if (/private key|private_key/i.test(detail)) {
+    console.error("Hint: paste the service account JSON as a single line and keep the \\n escapes inside private_key.");
+  }
 }
 
-const db = admin.firestore();
+const db = firebaseReady ? admin.firestore() : null;
 const validStatuses = new Set(["active", "suspended", "banned", "deactivated"]);
+
+if (!allowedOrigins.size) {
+  console.warn("ALLOWED_ORIGIN is not set: every origin is accepted. Set it to the admin panel's origin.");
+}
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin && ALLOWED_ORIGIN && origin === ALLOWED_ORIGIN) {
-    res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+  const allowed = origin && allowedOrigins.has(origin);
+  if (allowed) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   if (req.method === "OPTIONS") return res.sendStatus(204);
-  if (origin && ALLOWED_ORIGIN && origin !== ALLOWED_ORIGIN) {
-    return res.status(403).json({ error: "Origin not allowed" });
+  if (origin && allowedOrigins.size && !allowed) {
+    return res.status(403).json({
+      error: `Origin not allowed: ${origin}. Add that origin to ALLOWED_ORIGIN on this service.`
+    });
   }
   next();
 });
 
-app.get("/health", (_req, res) => res.json({ ok: true, service: "cashclique-moderation" }));
+// The health endpoint reports whether the service can actually moderate, so a
+// broken deployment can be told apart from a working one in the browser.
+app.get("/health", (_req, res) => res.json({
+  ok: firebaseReady,
+  service: "cashclique-moderation",
+  firebase: firebaseReady ? "ready" : "not configured",
+  allowedOrigins: [...allowedOrigins]
+}));
 
 app.post("/moderate", async (req, res) => {
   try {
+    if (!firebaseReady) {
+      return res.status(503).json({
+        error: "This service is not connected to Firebase. Check FIREBASE_SERVICE_ACCOUNT_JSON on the service."
+      });
+    }
+
     const header = req.get("authorization") || "";
     const match = header.match(/^Bearer\s+(.+)$/i);
     if (!match) return res.status(401).json({ error: "A Firebase ID token is required." });
@@ -143,6 +182,13 @@ app.post("/moderate", async (req, res) => {
     }
     if (error.code === "auth/user-not-found") {
       return res.status(404).json({ error: "The target account was not found in Firebase Authentication." });
+    }
+    if (error.code === "auth/permission-denied" || error.code === "auth/invalid-credential") {
+      // Almost always the service account: it needs the Firebase
+      // Authentication Admin role to disable or re-enable an account.
+      return res.status(500).json({
+        error: "This service may not administer Firebase Authentication. Give its service account the Firebase Authentication Admin role and try again."
+      });
     }
     return res.status(500).json({ error: "The moderation service could not complete the request." });
   }
