@@ -20,7 +20,7 @@ import {
 } from "../js/feed-media.js";
 import { likedCategories, orderDiscoverFeed, orderForFeed, suggestedCreators, timeValue } from "../js/feed-ranking.js";
 import { accountStatusUrl, normalizeAccountStatus } from "../js/account-status.js";
-import { installVideoContextMenuGuard } from "../js/video-guard.js";
+import { installMediaContextMenuGuard, installVideoContextMenuGuard } from "../js/video-guard.js";
 
 export const VIDEO_URL =
     "https://firebasestorage.googleapis.com/v0/b/cashclique-31718.firebasestorage.app" +
@@ -262,12 +262,13 @@ export function runDashboard(posts, overrides = {}) {
         ...firebase,
         // Real data-saver helpers, so the markup under test is the shipped one.
         autoplayVideoHTML, lazyImageFrameHTML, postImageSrc, postMediaKind, videoShellHTML, playVideoInShell, primeAutoplayVideo,
-        installVideoContextMenuGuard,
+        installMediaContextMenuGuard, installVideoContextMenuGuard,
         likedCategories, orderDiscoverFeed, orderForFeed, suggestedCreators, timeValue,
         accountStatusUrl, normalizeAccountStatus,
         createWatermarkedJpeg: async () => ({ blob: null, filename: "x.jpg" }),
         createVideoDownload: async () => ({ blob: null, filename: "x.mp4" }),
         downloadBlob: () => {},
+        downloadVideoDirectly: () => null,
         mediaFilename: (id, extension) => `${id}.${extension}`,
         document: dom,
         localStorage: { getItem: () => null, setItem() {}, removeItem() {} },

@@ -69,3 +69,14 @@ html[data-theme] .sv-bar { background: var(--cc-soft, #eee); }
 .sv-overlay.active .sv-bar-fill { animation: cc-download-pending 1.2s ease-in-out infinite alternate; }
 @keyframes cc-download-pending { from { transform: translateX(0); } to { transform: translateX(180%); } }
 @media (prefers-reduced-motion: reduce) { .sv-overlay.active .sv-bar-fill { animation: none; } }
+/* Browser-download hardening: media may only be saved through the on-page
+   Save buttons (js/media-save.js). Remove the browser's own affordances that
+   CSS can reach: the iOS long-press callout ("Save to Photos"), native image
+   dragging, and Chromium's download button inside the video controls.
+   The context-menu/dragstart listeners live in js/media-guard.js and
+   js/video-guard.js; elements can opt out with data-cc-allow-direct-download. */
+img, video { -webkit-touch-callout: none; }
+img { -webkit-user-drag: none; }
+video::-webkit-media-controls-download-button,
+video::-webkit-media-controls-overlay-download-button { display: none !important; }
+[data-cc-allow-direct-download] { -webkit-touch-callout: auto; -webkit-user-drag: auto; }

@@ -77,7 +77,7 @@ export function lazyImageFrameHTML(src, ratio) {
     const ratioAttr = ratio ? ` style="aspect-ratio:${escapeAttribute(ratio)};"` : "";
     return `
             <div class="media-frame loading" data-lazy-media="1"${ratioAttr}>
-                <img data-src="${escapeAttribute(src)}" alt="" loading="lazy" decoding="async">
+                <img draggable="false" data-src="${escapeAttribute(src)}" alt="" loading="lazy" decoding="async">
             </div>`;
 }
 
@@ -92,7 +92,7 @@ export function autoplayVideoHTML(options = {}) {
     const posterAttr = poster ? ` poster="${escapeAttribute(poster)}"` : "";
     return `
             <div class="video-shell playing ad-video" data-ad-video="1">
-                <video class="post-video ad-autoplay" controlslist="nodownload"${posterAttr}
+                <video class="post-video ad-autoplay" controlslist="nodownload" disablepictureinpicture${posterAttr}
                     autoplay muted loop playsinline webkit-playsinline controls
                     src="${escapeAttribute(videoUrl)}"></video>
             </div>`;

@@ -6,7 +6,8 @@
  *   - photos are re-encoded as a new watermarked JPEG from an origin-clean
  *     blob: URL,
  *   - videos preserve the original bytes without a watermark,
- *   - bytes come from the direct URL first and the downloadMedia proxy second,
+ *   - bytes are fetched directly from the media URL (no proxy function is
+ *     deployed; videos additionally have a direct-attachment fallback),
  *   - nothing opens a tab or navigates
  *     to the media URL.
  */
@@ -16,14 +17,15 @@ import assert from "node:assert";
 
 import { fakeErrorResponse, fakeResponse, installDom } from "./dom-stub.mjs";
 import {
-    MEDIA_PROXY_URL,
     MediaSaveError,
-    buildProxyUrl,
     createWatermarkedJpeg,
     createVideoDownload,
+    directAttachmentUrl,
     downloadBlob,
+    downloadVideoDirectly,
     extensionForContentType,
     fetchMediaBlob,
+    isIosLikeBrowser,
     isStorageDownloadUrl,
     mediaFilename
 } from "../js/media-save.js";
@@ -117,24 +119,20 @@ test("photo: a remote URL is downloaded to a Blob and drawn from an origin-clean
         assert.strictEqual(result.watermarkSource, "local", "local fallback mark used when the CDN is blocked");
     }));
 
-test("photo: falls back to the downloadMedia proxy when the direct fetch is CORS-blocked",
+test("photo: a CORS-blocked direct fetch fails loudly — no proxy, no unwatermarked save",
     withDom({ remoteLogo: true }, async (t, dom) => {
-        dom.fetchHandler = async (url) => {
-            if (url.indexOf(MEDIA_PROXY_URL) === 0) {
-                return fakeResponse(PHOTO_BYTES, { contentType: "image/jpeg" });
-            }
-            throw new TypeError("Failed to fetch");
-        };
+        dom.fetchHandler = async () => { throw new TypeError("Failed to fetch"); };
 
-        const result = await createWatermarkedJpeg({ id: "p3", src: PHOTO_URL });
+        await assert.rejects(
+            createWatermarkedJpeg({ id: "p3", src: PHOTO_URL }),
+            (error) => error instanceof MediaSaveError && error.kind === "network"
+        );
 
-        assert.strictEqual(dom.calls.fetch.length, 2, "direct attempt then proxy attempt");
-        assert.ok(dom.calls.fetch[1].indexOf(MEDIA_PROXY_URL) === 0, "second attempt is the proxy");
-        assert.ok(dom.calls.fetch[1].indexOf(encodeURIComponent(PHOTO_URL)) !== -1,
-            "proxy receives the original Storage URL");
-        assert.strictEqual(result.blob.type, "image/jpeg");
+        assert.strictEqual(dom.calls.fetch.length, 1, "one direct attempt and nothing else (no functions deployed)");
+        assert.strictEqual(dom.calls.fetch[0], PHOTO_URL);
         assert.strictEqual(dom.calls.windowOpen.length, 0);
-        assert.strictEqual(dom.calls.downloads.length, 0);
+        assert.strictEqual(dom.calls.downloads.length, 0, "the original photo is never downloaded unwatermarked");
+        assert.strictEqual(dom.calls.toBlob.length, 0, "nothing is encoded without the photo bytes");
     }));
 
 test("photo: a tainted canvas fails loudly instead of saving an unwatermarked copy",
@@ -205,10 +203,10 @@ test("watermark: the mark is cached across saves", withDom({ remoteLogo: true },
 }));
 
 // ---------------------------------------------------------------------------
-// Fetch chain / proxy
+// Fetch chain (direct only: no proxy function is deployed)
 // ---------------------------------------------------------------------------
 
-test("fetchMediaBlob: direct first, proxy second, error when both fail", withDom({}, async (t, dom) => {
+test("fetchMediaBlob: one direct attempt, error when it fails", withDom({}, async (t, dom) => {
     dom.fetchHandler = async () => {
         throw new TypeError("Failed to fetch");
     };
@@ -218,14 +216,13 @@ test("fetchMediaBlob: direct first, proxy second, error when both fail", withDom
         (error) => error instanceof MediaSaveError && error.kind === "network" && !!error.userMessage
     );
 
-    assert.strictEqual(dom.calls.fetch.length, 2);
+    assert.strictEqual(dom.calls.fetch.length, 1, "no second attempt against an undeployed proxy");
     assert.strictEqual(dom.calls.fetch[0], STORAGE_URL);
-    assert.strictEqual(dom.calls.fetch[1], buildProxyUrl(STORAGE_URL, "cashclique_v1.mp4"));
     assert.strictEqual(dom.calls.windowOpen.length, 0, "no tab is opened");
     assert.strictEqual(dom.calls.downloads.length, 0, "nothing is downloaded");
 }));
 
-test("fetchMediaBlob: a non-Storage URL is not sent to the proxy", withDom({}, async (t, dom) => {
+test("fetchMediaBlob: a non-Storage URL is fetched directly like any other", withDom({}, async (t, dom) => {
     dom.fetchHandler = async () => fakeErrorResponse(500, "boom");
 
     await assert.rejects(
@@ -237,16 +234,14 @@ test("fetchMediaBlob: a non-Storage URL is not sent to the proxy", withDom({}, a
     assert.strictEqual(isStorageDownloadUrl(STORAGE_URL), true);
 }));
 
-test("fetchMediaBlob: the proxy result reports its content type", withDom({}, async (t, dom) => {
-    dom.fetchHandler = async (url) => {
-        if (url.indexOf(MEDIA_PROXY_URL) === 0) return fakeResponse(VIDEO_BYTES, { contentType: "video/mp4" });
-        throw new TypeError("Failed to fetch");
-    };
+test("fetchMediaBlob: the direct result reports its content type", withDom({}, async (t, dom) => {
+    dom.fetchHandler = async () => fakeResponse(VIDEO_BYTES, { contentType: "video/mp4" });
 
     const result = await fetchMediaBlob(STORAGE_URL);
-    assert.strictEqual(result.viaProxy, true);
+    assert.strictEqual(result.viaProxy, false, "no proxy is involved any more");
     assert.strictEqual(result.contentType, "video/mp4");
     assert.strictEqual(result.blob.size, VIDEO_BYTES.length);
+    assert.strictEqual(dom.calls.fetch.length, 1);
 }));
 
 test("fetchMediaBlob: cancellation stops the chain", withDom({}, async (t, dom) => {
@@ -277,7 +272,7 @@ test("fetchMediaBlob: cancelling mid-download aborts the request", withDom({}, a
         pending,
         (error) => error instanceof MediaSaveError && error.kind === "cancelled"
     );
-    assert.strictEqual(dom.calls.fetch.length, 1, "no proxy attempt after a cancel");
+    assert.strictEqual(dom.calls.fetch.length, 1, "no further attempt after a cancel");
 }));
 
 test("downloadBlob: only ever uses a blob: URL and a safe filename", withDom({}, async (t, dom) => {
@@ -301,6 +296,64 @@ test("downloadBlob: untyped blobs still download under a named file", withDom({}
     assert.strictEqual(dom.calls.downloads[0].download, "cashclique_clip.mp4");
 }));
 
+const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+function stubNavigator(t, value) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value });
+    t.after(() => {
+        if (previous) Object.defineProperty(globalThis, "navigator", previous);
+        else delete globalThis.navigator;
+    });
+}
+
+test("downloadBlob: isIosLikeBrowser identifies the browsers where blob anchors do not save", () => {
+    assert.equal(isIosLikeBrowser({ userAgent: IPHONE_UA }), true);
+    assert.equal(isIosLikeBrowser({ userAgent: IPHONE_UA.replace("iPhone", "iPad") }), true);
+    // iPadOS 13+ desktop-mode Safari (touch Macs do not exist).
+    assert.equal(isIosLikeBrowser({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", maxTouchPoints: 5 }), true);
+    assert.equal(isIosLikeBrowser({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", maxTouchPoints: 0 }), false);
+    assert.equal(isIosLikeBrowser({ userAgent: ANDROID_UA }), false);
+    assert.equal(isIosLikeBrowser({}), false);
+    assert.equal(isIosLikeBrowser(null), isIosLikeBrowser());
+});
+
+test("downloadBlob: Android/desktop saves download directly, no share sheet", withDom({}, async (t, dom) => {
+    let shareCalls = 0;
+    stubNavigator(t, {
+        userAgent: ANDROID_UA,
+        canShare: () => true,
+        share: async () => { shareCalls += 1; }
+    });
+
+    const filename = await downloadBlob(new Blob([VIDEO_BYTES], { type: "video/mp4" }), "android-clip.mp4");
+
+    assert.equal(filename, "android-clip.mp4");
+    assert.equal(dom.calls.downloads.length, 1, "the file downloads instead of opening a share sheet");
+    assert.ok(dom.calls.downloads[0].href.startsWith("blob:"));
+    assert.equal(shareCalls, 0, "the share sheet is not opened when a download works");
+}));
+
+test("downloadBlob: a blocked anchor download falls back to the share sheet", withDom({}, async (t, dom) => {
+    let sharedFile = null;
+    stubNavigator(t, {
+        userAgent: ANDROID_UA,
+        canShare: () => true,
+        share: async (payload) => { sharedFile = payload.files[0]; }
+    });
+    const click = dom.helpers.FakeAnchor.prototype.click;
+    dom.helpers.FakeAnchor.prototype.click = () => { throw new Error("anchor downloads blocked"); };
+    t.after(() => { dom.helpers.FakeAnchor.prototype.click = click; });
+
+    const filename = await downloadBlob(new Blob([PHOTO_BYTES], { type: "image/jpeg" }), "webview-photo.jpg");
+
+    assert.equal(filename, "webview-photo.jpg");
+    assert.ok(sharedFile, "the share sheet saves the file when the anchor is blocked");
+    assert.equal(sharedFile.name, "webview-photo.jpg");
+    assert.equal(dom.calls.downloads.length, 0, "the blocked anchor recorded no download");
+}));
+
 test("downloadBlob: a denied mobile share falls back to a blob download", withDom({}, async (t, dom) => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     const denied = new Error("Share needs a fresh user gesture");
@@ -308,6 +361,7 @@ test("downloadBlob: a denied mobile share falls back to a blob download", withDo
     Object.defineProperty(globalThis, "navigator", {
         configurable: true,
         value: {
+            userAgent: IPHONE_UA,
             canShare: () => true,
             share: () => Promise.reject(denied)
         }
@@ -328,6 +382,7 @@ test("downloadBlob: cancelling the share sheet does not trigger a second downloa
     Object.defineProperty(globalThis, "navigator", {
         configurable: true,
         value: {
+            userAgent: IPHONE_UA,
             canShare: () => true,
             share: () => Promise.reject(cancelled)
         }
@@ -347,6 +402,7 @@ test("downloadBlob: waits for a successful file share", withDom({}, async (t, do
     Object.defineProperty(globalThis, "navigator", {
         configurable: true,
         value: {
+            userAgent: IPHONE_UA,
             canShare: () => true,
             share: async payload => { sharedFile = payload.files[0]; }
         }
@@ -402,14 +458,11 @@ test("video: uses encoded source extension when MIME type is generic", withDom({
     assert.strictEqual(result.filename, "cashclique_clip.webm");
 }));
 
-test("video: proxy fallback also preserves original bytes", withDom({}, async (t, dom) => {
-    dom.fetchHandler = async url => {
-        if (url.startsWith(MEDIA_PROXY_URL)) return fakeResponse(VIDEO_BYTES, { contentType: "video/mp4" });
-        throw new TypeError("Failed to fetch");
-    };
-    const result = await createVideoDownload({ id: "proxy", src: STORAGE_URL });
-    assert.strictEqual(result.viaProxy, true);
-    assert.strictEqual(dom.calls.fetch.length, 2);
+test("video: the direct fetch preserves original bytes", withDom({}, async (t, dom) => {
+    dom.fetchHandler = async () => fakeResponse(VIDEO_BYTES, { contentType: "video/mp4" });
+    const result = await createVideoDownload({ id: "direct", src: STORAGE_URL });
+    assert.strictEqual(result.viaProxy, false);
+    assert.strictEqual(dom.calls.fetch.length, 1, "exactly one direct fetch");
     assert.deepStrictEqual(new Uint8Array(await result.blob.arrayBuffer()), VIDEO_BYTES);
     await downloadBlob(result.blob, result.filename);
     assert.strictEqual(dom.calls.downloads.length, 1);
@@ -423,10 +476,58 @@ test("video: missing or empty sources fail without download", withDom({}, async 
     assert.strictEqual(dom.calls.downloads.length, 0);
 }));
 
+test("directAttachmentUrl: forces an attachment download on Storage URLs only", withDom({}, async (t, dom) => {
+    const url = directAttachmentUrl(STORAGE_URL, "cashclique_v1.mp4");
+    const parsed = new URL(url);
+    assert.strictEqual(parsed.searchParams.get("token"), "1f9c5f2a-9d3b-4c7e-8a21-6b7d0e5f4a91", "the download token survives");
+    assert.match(parsed.searchParams.get("response-content-disposition"), /^attachment; filename="cashclique_v1\.mp4"$/,
+        "the browser is told to save, not play, the file");
+    assert.strictEqual(parsed.searchParams.get("response-content-type"), "video/mp4");
+    assert.ok(url.indexOf("/o/posts%2Fclip.mp4") !== -1, "the object path is unchanged");
+
+    assert.strictEqual(directAttachmentUrl("https://cdn.example.com/clip.mp4", "clip.mp4"), "",
+        "non-Storage URLs get no attachment rewrite");
+    assert.strictEqual(directAttachmentUrl("", "clip.mp4"), "");
+    assert.strictEqual(dom.calls.windowOpen.length, 0);
+}));
+
+test("downloadVideoDirectly: downloads the original from Storage without functions or CORS", withDom({}, async (t, dom) => {
+    const filename = downloadVideoDirectly(STORAGE_URL, "v9");
+
+    assert.strictEqual(filename, "cashclique_v9.mp4");
+    assert.strictEqual(dom.calls.downloads.length, 1, "one anchor download");
+    const [download] = dom.calls.downloads;
+    assert.ok(download.href.indexOf("response-content-disposition=attachment") !== -1,
+        "the anchor points at the attachment URL");
+    assert.ok(download.href.indexOf("1f9c5f2a") !== -1, "the tokenized URL is used as-is otherwise");
+    assert.strictEqual(download.download, "cashclique_v9.mp4");
+    assert.strictEqual(dom.lastAppended.target, "_blank", "opens as a download, the page itself stays put");
+    assert.strictEqual(dom.calls.fetch.length, 0, "no fetch is needed for the fallback");
+    assert.strictEqual(dom.calls.windowOpen.length, 0, "no window.open — a plain anchor click");
+}));
+
+test("downloadVideoDirectly: extension follows the source URL; non-Storage sources are refused", withDom({}, async (t, dom) => {
+    assert.strictEqual(downloadVideoDirectly(STORAGE_URL.replace("clip.mp4", "clip.webm"), "v10"), "cashclique_v10.webm");
+    assert.strictEqual(downloadVideoDirectly("https://cdn.example.com/clip.mp4", "v11"), null,
+        "only Storage URLs are downloaded directly");
+    assert.strictEqual(downloadVideoDirectly("", "v12"), null);
+    assert.strictEqual(dom.calls.downloads.length, 1, "only the Storage download happened");
+}));
+
+test("downloadVideoDirectly: a blocked click reports failure instead of a phantom save", withDom({}, async (t, dom) => {
+    const click = dom.helpers.FakeAnchor.prototype.click;
+    dom.helpers.FakeAnchor.prototype.click = () => { throw new Error("popup blocked"); };
+    t.after(() => { dom.helpers.FakeAnchor.prototype.click = click; });
+
+    assert.strictEqual(downloadVideoDirectly(STORAGE_URL, "v13"), null,
+        "the Save button can show its error toast");
+    assert.strictEqual(dom.calls.downloads.length, 0);
+}));
+
 test("video: unreachable media raises an error without navigation", withDom({}, async (t, dom) => {
     dom.fetchHandler = async () => { throw new TypeError("Failed to fetch"); };
     await assert.rejects(createVideoDownload({ src: STORAGE_URL }), e => e.kind === "network");
-    assert.strictEqual(dom.calls.fetch.length, 2);
+    assert.strictEqual(dom.calls.fetch.length, 1, "one direct attempt; the button layer owns any fallback");
     assert.strictEqual(dom.calls.windowOpen.length, 0);
     assert.strictEqual(dom.calls.navigations.length, 0);
     assert.strictEqual(dom.calls.downloads.length, 0);

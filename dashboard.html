@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <script src="js/theme.js">
 </script>
+<script src="js/media-guard.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Dashboard | CashClique</title>
 
@@ -646,6 +647,7 @@ import {
     createWatermarkedJpeg,
     createVideoDownload,
     downloadBlob,
+    downloadVideoDirectly,
     mediaFilename
 } from "./js/media-save.js";
 import {
@@ -657,7 +659,7 @@ import {
     primeAutoplayVideo,
     videoShellHTML
 } from "./js/feed-media.js";
-import { installVideoContextMenuGuard } from "./js/video-guard.js";
+import { installMediaContextMenuGuard } from "./js/video-guard.js";
 import { likedCategories, orderDiscoverFeed, orderForFeed, suggestedCreators, timeValue } from "./js/feed-ranking.js";
 import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
@@ -676,9 +678,10 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const messaging = getMessaging(app);
 
-// No right-click "Save video as" on feed players (they are hardened when
-// created too; this catches anything rendered from markup later).
-installVideoContextMenuGuard(document);
+// No right-click "Save image/video as" and no dragging media out of the
+// feed (players are hardened when created too; this document-level guard
+// catches anything rendered from markup later). Saves go through Save.
+installMediaContextMenuGuard(document);
 
 // ==================== USER PROFILE CACHE ====================
 // One users/{uid} read per person per visit (the old feed read the same
@@ -2729,10 +2732,10 @@ document.addEventListener("click", (e) => {
 
 // ==================== SAVE-TO-DEVICE DOWNLOADS ====================
 // Photos are re-encoded as new JPEGs with the CashClique mark baked in. Videos
-// download as the original file, with no watermark or re-encoding. Both try
-// the direct URL first and the downloadMedia proxy second for CORS-blocked
-// Storage files. Never navigate to the media URL, open a tab, or start
-// playback as a fallback: failures surface as an error toast.
+// download as the original file, with no watermark or re-encoding. Bytes are
+// fetched directly from Storage (no proxy function is deployed); a video
+// whose fetch is CORS-blocked falls back to a direct attachment download
+// from its Storage URL. Failures surface as an error toast.
 
 window.downloadPostItem = async function (postId) {
     const item = allPostsCache.find(entry => entry.id === postId);
@@ -2818,6 +2821,13 @@ async function saveVideoItem(post) {
             showToast("Save cancelled", "info");
             return;
         }
+        // Fetching the bytes failed (e.g. the bucket sends no CORS headers
+        // and no proxy function is deployed): download the original video
+        // straight from Storage instead of giving up.
+        if (err && err.kind === 'network' && downloadVideoDirectly(videoUrl, post.id)) {
+            showToast("Video save started", "success");
+            return;
+        }
         console.error("Video save failed:", err);
         showToast((err && err.userMessage) || "Could not save video", "error");
     }
@@ -2849,7 +2859,14 @@ window.downloadModalImage = async function () {
     const img = document.getElementById("modal-image");
     const src = img && img.src;
     if (!src) return;
-    const matched = allPostsCache.find(p => p && p.imageSrc === src);
+    // img.src is the browser-resolved absolute URL, which can differ in
+    // encoding from the stored imageSrc; compare resolved forms too so the
+    // saved file is named after the post it came from.
+    const matched = allPostsCache.find(p => {
+        if (!p || !p.imageSrc) return false;
+        if (p.imageSrc === src) return true;
+        try { return new URL(p.imageSrc, window.location.href).href === src; } catch (e) { return false; }
+    });
     const id = matched ? matched.id : "photo";
     dlState.cancel = false;
     try {
