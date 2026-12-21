@@ -7,10 +7,15 @@
  *     and the watermark cannot be stripped by CORS.
  *   - Saved videos keep their original bytes, format, quality and audio. No
  *     watermarking, playback, canvas or MediaRecorder support is required.
- *   - Bytes are fetched directly first and through the downloadMedia Firebase
- *     Function proxy second, because the Storage bucket may not send CORS
- *     headers. Nothing here ever navigates to the media URL, opens a tab, or
- *     starts playing the video as a "fallback".
+ *   - Bytes are fetched directly from the Storage URL. This app does not
+ *     deploy Cloud Functions, so there is no downloadMedia proxy to fall
+ *     back to: the bucket must send CORS headers for fetch() to read the
+ *     bytes (storage.cors.json, applied once with `npm run storage:cors`).
+ *     When a video fetch is blocked anyway, the Save buttons fall back to
+ *     downloadVideoDirectly() — a button-triggered download of the Storage
+ *     URL with an attachment disposition, which needs neither CORS nor
+ *     functions. Photos have no such fallback: an unwatermarked copy is
+ *     never saved.
  */
 
 import {
@@ -28,8 +33,10 @@ export {
     getWatermarkMark
 };
 
-// HTTP proxy that streams a tokenized Firebase Storage download URL back with
-// CORS headers. Used only when the direct fetch is blocked.
+// Legacy downloadMedia proxy endpoint. This deployment does not use Cloud
+// Functions, so the app never calls it; the constant and buildProxyUrl()
+// remain only for tools/watermark-demo.html, which pings the proxy when
+// testing the fetch chain.
 export const MEDIA_PROXY_URL = "https://us-central1-cashclique-31718.cloudfunctions.net/downloadMedia";
 
 export const PROJECT_STORAGE_BUCKET = "cashclique-31718.firebasestorage.app";
@@ -275,41 +282,88 @@ export function buildProxyUrl(href, filename) {
 }
 
 /**
- * Fetch media bytes: direct URL first, downloadMedia proxy second.
- * Resolves with `{ blob, contentType, viaProxy }`; rejects with MediaSaveError
- * when both attempts fail (the caller shows a toast and stays on the page).
+ * The Storage URL with download-forcing response overrides, for the
+ * functions-free video fallback below. Firebase Storage honours
+ * `response-content-disposition=attachment` on tokenized download URLs,
+ * so the browser saves the file instead of playing it. Returns "" for
+ * anything that is not a Storage download URL.
+ */
+export function directAttachmentUrl(href, filename) {
+    if (!isStorageDownloadUrl(href)) return "";
+    try {
+        const base = typeof window !== "undefined" && window.location ? window.location.href : undefined;
+        const url = new URL(href, base);
+        const safeName = sanitizeFilename(filename) || "cashclique-video.mp4";
+        url.searchParams.set("response-content-disposition", `attachment; filename="${safeName}"`);
+        const type = guessMimeFromName(safeName);
+        if (type) url.searchParams.set("response-content-type", type);
+        return url.toString();
+    } catch (error) {
+        return "";
+    }
+}
+
+/**
+ * Last-resort video save used by the Save buttons when fetching the video
+ * bytes failed (for example the bucket sends no CORS headers and this
+ * deployment has no proxy function to read them through). Downloads the
+ * original file straight from Storage via an attachment-disposition URL —
+ * no CORS, no functions, no in-memory copy of a large video. Triggered
+ * only from the explicit Save button; returns the filename, or null when
+ * the source is not a Storage URL or the click itself failed.
+ */
+export function downloadVideoDirectly(src, id = "") {
+    const filename = mediaFilename(id, videoExtensionFromUrl(src));
+    const url = directAttachmentUrl(src, filename);
+    if (!url) return null;
+    try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        try {
+            anchor.click();
+        } finally {
+            if (typeof anchor.remove === "function") anchor.remove();
+        }
+        return filename;
+    } catch (error) {
+        console.warn("[CashClique] direct video download fallback failed:", error);
+        return null;
+    }
+}
+
+/**
+ * Fetch media bytes directly from the media URL.
+ * Resolves with `{ blob, contentType, viaProxy: false }` (the field is kept
+ * for callers that used to distinguish proxy responses); rejects with
+ * MediaSaveError when the fetch fails (the caller shows a toast and stays
+ * on the page). No proxy attempt: this deployment has no Cloud Functions,
+ * so calling downloadMedia would only add a failing request.
  */
 export async function fetchMediaBlob(href, options = {}) {
-    const { filename = "", isCancelled = () => false, timeoutMs = FETCH_TIMEOUT_MS } = options;
+    const { isCancelled = () => false, timeoutMs = FETCH_TIMEOUT_MS } = options;
     if (!href) throw new MediaSaveError("network", "No media URL to download");
+    if (isCancelled()) throw new MediaSaveError("cancelled", "Save cancelled");
 
-    const attempts = [{ label: "direct", url: href }];
-    if (isStorageDownloadUrl(href)) {
-        attempts.push({ label: "proxy", url: buildProxyUrl(href, filename) });
+    try {
+        const result = await fetchOnce(href, { timeoutMs, isCancelled });
+        return {
+            blob: result.blob,
+            contentType: result.contentType,
+            viaProxy: false
+        };
+    } catch (error) {
+        if (error instanceof MediaSaveError && error.kind === "cancelled") throw error;
+        const reason = (error && error.message) || String(error);
+        console.warn("[CashClique] media fetch failed:", error);
+        throw new MediaSaveError("network", "Could not download the media file", {
+            userMessage: USER_MESSAGES.network,
+            details: "direct: " + reason
+        });
     }
-
-    const failures = [];
-    for (const attempt of attempts) {
-        if (isCancelled()) throw new MediaSaveError("cancelled", "Save cancelled");
-        try {
-            const result = await fetchOnce(attempt.url, { timeoutMs, isCancelled });
-            return {
-                blob: result.blob,
-                contentType: result.contentType,
-                viaProxy: attempt.label === "proxy"
-            };
-        } catch (error) {
-            if (error instanceof MediaSaveError && error.kind === "cancelled") throw error;
-            const reason = (error && error.message) || String(error);
-            failures.push(attempt.label + ": " + reason);
-            console.warn("[CashClique] media fetch via " + attempt.label + " URL failed:", error);
-        }
-    }
-
-    throw new MediaSaveError("network", "Could not download the media file", {
-        userMessage: USER_MESSAGES.network,
-        details: failures.join(" | ")
-    });
 }
 
 async function fetchOnce(url, options) {

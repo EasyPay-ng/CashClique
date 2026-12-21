@@ -69,6 +69,10 @@ for (const page of PAGES) {
         // Photos are watermarked; videos intentionally preserve the original file.
         assert.match(code, /await createWatermarkedJpeg\(/, "photos are watermarked");
         assert.match(code, /await createVideoDownload\(/, "videos download unchanged");
+        // No proxy function is deployed: a CORS-blocked video fetch falls
+        // back to a direct attachment download from its Storage URL.
+        assert.match(code, /downloadVideoDirectly\(videoUrl,/,
+            "videos have a functions-free direct-download fallback");
         const downloads = code.match(/downloadBlob\([^)]*\)/g) || [];
         assert.strictEqual(downloads.length, 2, "one download per media kind");
         downloads.forEach((call) => {

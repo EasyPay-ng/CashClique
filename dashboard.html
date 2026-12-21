@@ -647,6 +647,7 @@ import {
     createWatermarkedJpeg,
     createVideoDownload,
     downloadBlob,
+    downloadVideoDirectly,
     mediaFilename
 } from "./js/media-save.js";
 import {
@@ -2731,10 +2732,10 @@ document.addEventListener("click", (e) => {
 
 // ==================== SAVE-TO-DEVICE DOWNLOADS ====================
 // Photos are re-encoded as new JPEGs with the CashClique mark baked in. Videos
-// download as the original file, with no watermark or re-encoding. Both try
-// the direct URL first and the downloadMedia proxy second for CORS-blocked
-// Storage files. Never navigate to the media URL, open a tab, or start
-// playback as a fallback: failures surface as an error toast.
+// download as the original file, with no watermark or re-encoding. Bytes are
+// fetched directly from Storage (no proxy function is deployed); a video
+// whose fetch is CORS-blocked falls back to a direct attachment download
+// from its Storage URL. Failures surface as an error toast.
 
 window.downloadPostItem = async function (postId) {
     const item = allPostsCache.find(entry => entry.id === postId);
@@ -2818,6 +2819,13 @@ async function saveVideoItem(post) {
         dlHide();
         if (dlState.cancel || (err && err.kind === 'cancelled')) {
             showToast("Save cancelled", "info");
+            return;
+        }
+        // Fetching the bytes failed (e.g. the bucket sends no CORS headers
+        // and no proxy function is deployed): download the original video
+        // straight from Storage instead of giving up.
+        if (err && err.kind === 'network' && downloadVideoDirectly(videoUrl, post.id)) {
+            showToast("Video save started", "success");
             return;
         }
         console.error("Video save failed:", err);
