@@ -24,6 +24,7 @@ import {
     downloadBlob,
     extensionForContentType,
     fetchMediaBlob,
+    isIosLikeBrowser,
     isStorageDownloadUrl,
     mediaFilename
 } from "../js/media-save.js";
@@ -301,6 +302,64 @@ test("downloadBlob: untyped blobs still download under a named file", withDom({}
     assert.strictEqual(dom.calls.downloads[0].download, "cashclique_clip.mp4");
 }));
 
+const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+function stubNavigator(t, value) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value });
+    t.after(() => {
+        if (previous) Object.defineProperty(globalThis, "navigator", previous);
+        else delete globalThis.navigator;
+    });
+}
+
+test("downloadBlob: isIosLikeBrowser identifies the browsers where blob anchors do not save", () => {
+    assert.equal(isIosLikeBrowser({ userAgent: IPHONE_UA }), true);
+    assert.equal(isIosLikeBrowser({ userAgent: IPHONE_UA.replace("iPhone", "iPad") }), true);
+    // iPadOS 13+ desktop-mode Safari (touch Macs do not exist).
+    assert.equal(isIosLikeBrowser({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", maxTouchPoints: 5 }), true);
+    assert.equal(isIosLikeBrowser({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", maxTouchPoints: 0 }), false);
+    assert.equal(isIosLikeBrowser({ userAgent: ANDROID_UA }), false);
+    assert.equal(isIosLikeBrowser({}), false);
+    assert.equal(isIosLikeBrowser(null), isIosLikeBrowser());
+});
+
+test("downloadBlob: Android/desktop saves download directly, no share sheet", withDom({}, async (t, dom) => {
+    let shareCalls = 0;
+    stubNavigator(t, {
+        userAgent: ANDROID_UA,
+        canShare: () => true,
+        share: async () => { shareCalls += 1; }
+    });
+
+    const filename = await downloadBlob(new Blob([VIDEO_BYTES], { type: "video/mp4" }), "android-clip.mp4");
+
+    assert.equal(filename, "android-clip.mp4");
+    assert.equal(dom.calls.downloads.length, 1, "the file downloads instead of opening a share sheet");
+    assert.ok(dom.calls.downloads[0].href.startsWith("blob:"));
+    assert.equal(shareCalls, 0, "the share sheet is not opened when a download works");
+}));
+
+test("downloadBlob: a blocked anchor download falls back to the share sheet", withDom({}, async (t, dom) => {
+    let sharedFile = null;
+    stubNavigator(t, {
+        userAgent: ANDROID_UA,
+        canShare: () => true,
+        share: async (payload) => { sharedFile = payload.files[0]; }
+    });
+    const click = dom.helpers.FakeAnchor.prototype.click;
+    dom.helpers.FakeAnchor.prototype.click = () => { throw new Error("anchor downloads blocked"); };
+    t.after(() => { dom.helpers.FakeAnchor.prototype.click = click; });
+
+    const filename = await downloadBlob(new Blob([PHOTO_BYTES], { type: "image/jpeg" }), "webview-photo.jpg");
+
+    assert.equal(filename, "webview-photo.jpg");
+    assert.ok(sharedFile, "the share sheet saves the file when the anchor is blocked");
+    assert.equal(sharedFile.name, "webview-photo.jpg");
+    assert.equal(dom.calls.downloads.length, 0, "the blocked anchor recorded no download");
+}));
+
 test("downloadBlob: a denied mobile share falls back to a blob download", withDom({}, async (t, dom) => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     const denied = new Error("Share needs a fresh user gesture");
@@ -308,6 +367,7 @@ test("downloadBlob: a denied mobile share falls back to a blob download", withDo
     Object.defineProperty(globalThis, "navigator", {
         configurable: true,
         value: {
+            userAgent: IPHONE_UA,
             canShare: () => true,
             share: () => Promise.reject(denied)
         }
@@ -328,6 +388,7 @@ test("downloadBlob: cancelling the share sheet does not trigger a second downloa
     Object.defineProperty(globalThis, "navigator", {
         configurable: true,
         value: {
+            userAgent: IPHONE_UA,
             canShare: () => true,
             share: () => Promise.reject(cancelled)
         }
@@ -347,6 +408,7 @@ test("downloadBlob: waits for a successful file share", withDom({}, async (t, do
     Object.defineProperty(globalThis, "navigator", {
         configurable: true,
         value: {
+            userAgent: IPHONE_UA,
             canShare: () => true,
             share: async payload => { sharedFile = payload.files[0]; }
         }

@@ -130,27 +130,56 @@ function triggerAnchorDownload(blob, filename) {
         anchor.setAttribute("download", filename);
     }
     document.body.appendChild(anchor);
-    if (typeof anchor.click === "function") anchor.click();
-    else if (typeof document.createEvent === "function") {
-        const event = document.createEvent("MouseEvents");
-        event.initMouseEvent("click", true, true, window, 0, 0, 0, 0, 0, false, false, false, false, 0, null);
-        anchor.dispatchEvent(event);
+    try {
+        if (typeof anchor.click === "function") anchor.click();
+        else if (typeof document.createEvent === "function") {
+            const event = document.createEvent("MouseEvents");
+            event.initMouseEvent("click", true, true, window, 0, 0, 0, 0, 0, false, false, false, false, 0, null);
+            anchor.dispatchEvent(event);
+        }
+    } finally {
+        // Release the object URL even when the click itself failed, so a
+        // blocked anchor never leaves the URL (or the anchor) dangling.
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+            if (typeof anchor.remove === "function") anchor.remove();
+        }, 60000);
     }
-    setTimeout(() => {
-        URL.revokeObjectURL(url);
-        if (typeof anchor.remove === "function") anchor.remove();
-    }, 60000);
     return filename;
+}
+
+/**
+ * True for iPhone/iPad browsers, where a blob: <a download> click does not
+ * save a file (Safari opens a preview instead and ignores `download`).
+ * iPadOS 13+ sends a desktop Mac user agent, but no Mac has a touchscreen,
+ * so Macintosh + multi-touch support identifies it.
+ */
+export function isIosLikeBrowser(nav) {
+    const candidate = nav || (typeof navigator !== "undefined" ? navigator : null);
+    if (!candidate) return false;
+    try {
+        const ua = String(candidate.userAgent || "");
+        if (/iPad|iPhone|iPod/i.test(ua)) return true;
+        return /Macintosh/i.test(ua) && Number(candidate.maxTouchPoints || 0) > 1;
+    } catch (error) {
+        return false;
+    }
 }
 
 /**
  * Save a Blob. Never used with a media URL.
  *
- * Phones often prefer the native file-share sheet. If the browser rejects that
- * request (for example because async fetching used up the original tap's user
- * activation), fall back to a named blob: download. An explicit AbortError is
- * treated as the person's cancellation, not as a request to start another save.
- * Desktop browsers use the classic blob: anchor download.
+ * The Save button must download the file. On desktop browsers and Android
+ * Chrome the classic blob: anchor download does exactly that — even after
+ * the media has finished fetching — so it is used first; opening a share
+ * sheet there made saves look broken ("I tapped Save and nothing
+ * downloaded"). iOS Safari is the exception: it ignores `download` on
+ * blob: URLs, so there the native file-share sheet is the save path.
+ * If the share request is rejected because the original tap's activation
+ * expired while the file was fetching (NotAllowedError), fall back to the
+ * blob: anchor, which on iOS at least opens the file where it can be
+ * saved from. An explicit AbortError is treated as the person's
+ * cancellation, not as a request to start another save.
  *
  * @returns {string|Promise<string>} The filename, waiting for native sharing
  *          when the browser supports that API.
@@ -165,7 +194,8 @@ export function downloadBlob(blob, filename) {
         navigator.msSaveOrOpenBlob(file, safeName);
         return safeName;
     }
-    if (canShareFile(file)) {
+
+    const shareFile = () => {
         const useDownloadFallback = (error) => {
             // AbortError means the person explicitly dismissed the share sheet;
             // do not unexpectedly start a second save action. NotAllowedError
@@ -190,8 +220,20 @@ export function downloadBlob(blob, filename) {
                 .catch(useDownloadFallback);
         }
         return safeName;
+    };
+
+    if (isIosLikeBrowser()) {
+        return canShareFile(file) ? shareFile() : triggerAnchorDownload(file, safeName);
     }
-    return triggerAnchorDownload(file, safeName);
+
+    try {
+        return triggerAnchorDownload(file, safeName);
+    } catch (error) {
+        // Some in-app webviews swallow anchor downloads entirely. The share
+        // sheet is the last resort there; otherwise surface the failure.
+        if (canShareFile(file)) return shareFile();
+        throw error;
+    }
 }
 
 export function sanitizeFilename(filename) {

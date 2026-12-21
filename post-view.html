@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <script src="js/theme.js">
 </script>
+<script src="js/media-guard.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Post View | CashClique</title>
 
@@ -246,12 +247,12 @@ import {
   downloadBlob,
   mediaFilename
 } from "./js/media-save.js";
-import { preventDirectVideoDownload, installVideoContextMenuGuard } from "./js/video-guard.js";
+import { preventDirectVideoDownload, preventDirectImageDownload, installMediaContextMenuGuard } from "./js/video-guard.js";
 import { accountStatusUrl, normalizeAccountStatus } from "./js/account-status.js";
 
-// No right-click "Save video as" anywhere on this page: downloads go
-// through the Save action below the post.
-installVideoContextMenuGuard(document);
+// No right-click "Save image/video as" and no dragging media out of the
+// page: downloads go through the Save action below the post.
+installMediaContextMenuGuard(document);
 
 const firebaseConfig = {
 apiKey:"AIzaSyBsgofM76EpbQTQBhipIpMNBJZYLwi2Pyg",
@@ -391,11 +392,12 @@ function loadPost(){
       // Image content (newer posts store an uploaded URL, older ones base64)
       const photoSrc = post.imageUrl || post.imageBase64;
       const img = document.createElement('img');
-      img.src = photoSrc;
+      img.src = imageDataSrc(photoSrc);
       img.className = 'post-media post-image';
       img.alt = 'Post image';
       img.decoding = 'async';
-      img.onclick = () => viewImage(photoSrc);
+      img.onclick = () => viewImage(imageDataSrc(photoSrc));
+      preventDirectImageDownload(img);
       mediaContainer.appendChild(img);
     }
 
