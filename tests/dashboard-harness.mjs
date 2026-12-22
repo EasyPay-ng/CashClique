@@ -268,7 +268,7 @@ export function runDashboard(posts, overrides = {}) {
         createWatermarkedJpeg: async () => ({ blob: null, filename: "x.jpg" }),
         createVideoDownload: async () => ({ blob: null, filename: "x.mp4" }),
         downloadBlob: () => {},
-        downloadVideoDirectly: () => null,
+        openOriginalInNewTab: () => null,
         mediaFilename: (id, extension) => `${id}.${extension}`,
         document: dom,
         localStorage: { getItem: () => null, setItem() {}, removeItem() {} },

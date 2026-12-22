@@ -11,11 +11,13 @@
  *     deploy Cloud Functions, so there is no downloadMedia proxy to fall
  *     back to: the bucket must send CORS headers for fetch() to read the
  *     bytes (storage.cors.json, applied once with `npm run storage:cors`).
- *     When a video fetch is blocked anyway, the Save buttons fall back to
- *     downloadVideoDirectly() — a button-triggered download of the Storage
- *     URL with an attachment disposition, which needs neither CORS nor
- *     functions. Photos have no such fallback: an unwatermarked copy is
- *     never saved.
+ *     When reading the bytes is blocked anyway, the Save buttons fall back
+ *     to openOriginalInNewTab(): the original file opened in a new tab,
+ *     where the browser's own save/download controls apply. (Verified:
+ *     Firebase Storage serves these URLs inline and ignores the
+ *     response-content-disposition override, so neither a hidden iframe
+ *     nor an attachment link can force a straight download without CORS
+ *     or a proxy — the tab is the honest fallback, with a toast saying so.)
  */
 
 import {
@@ -304,45 +306,49 @@ export function directAttachmentUrl(href, filename) {
 }
 
 /**
- * Last-resort video save used by the Save buttons when fetching the video
- * bytes failed (for example the bucket sends no CORS headers and this
- * deployment has no proxy function to read them through). Downloads the
- * original file straight from Storage via an attachment-disposition URL —
- * no CORS, no functions, no in-memory copy of a large video.
- *
- * The URL is loaded in a hidden iframe, NOT a link/tab: the browser saves
- * the file and the page never navigates or opens a "watch it there" tab.
- * (A `target="_blank"` anchor sent users to a new tab where the video
- * simply played.) Triggered only from the explicit Save button; returns
- * the filename, or null when the source is not a Storage URL or setting
- * up the download failed.
+ * Last-resort save used by the Save buttons when reading the media bytes
+ * failed (for example the bucket sends no CORS headers and this
+ * deployment has no proxy function to read them through). Opens the
+ * original file in a new tab, where the browser's own controls can save
+ * or download it. The attachment-disposition URL is used where a browser
+ * honours it (the file then downloads directly); Firebase Storage itself
+ * serves it inline, in which case the tab simply shows/plays the file.
+ * The Save buttons toast that honestly instead of claiming a save that
+ * did not happen. Triggered only from the explicit Save button; returns
+ * the filename, or null when the source is not a Storage URL or the
+ * click itself failed.
  */
-export function downloadVideoDirectly(src, id = "") {
-    const filename = mediaFilename(id, videoExtensionFromUrl(src));
+export function openOriginalInNewTab(src, id = "", kind = "video") {
+    const extension = kind === "photo" ? imageExtensionFromUrl(src) : videoExtensionFromUrl(src);
+    const filename = mediaFilename(id, extension);
     const url = directAttachmentUrl(src, filename);
     if (!url) return null;
-    let frame = null;
     try {
-        frame = document.createElement("iframe");
-        frame.style.display = "none";
-        frame.style.width = "0";
-        frame.style.height = "0";
-        if (typeof frame.setAttribute === "function") frame.setAttribute("aria-hidden", "true");
-        frame.src = url;
-        document.body.appendChild(frame);
-        // Give the browser time to start the download before removing the
-        // frame; removing it immediately can cancel the save in some
-        // browsers. The frame is invisible and inert meanwhile.
-        setTimeout(() => {
-            if (frame && typeof frame.remove === "function") frame.remove();
-        }, 60000);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        try {
+            anchor.click();
+        } finally {
+            if (typeof anchor.remove === "function") anchor.remove();
+        }
         return filename;
     } catch (error) {
-        console.warn("[CashClique] direct video download fallback failed:", error);
-        if (frame && typeof frame.remove === "function") {
-            try { frame.remove(); } catch (_) { /* already gone */ }
-        }
+        console.warn("[CashClique] opening the original media failed:", error);
         return null;
+    }
+}
+
+function imageExtensionFromUrl(src) {
+    try {
+        const path = decodeURIComponent(new URL(src).pathname);
+        const match = path.match(/\.(jpe?g|png|webp|gif|avif|bmp)$/i);
+        return match ? match[1].toLowerCase() : "jpg";
+    } catch (_) {
+        return "jpg";
     }
 }
 
