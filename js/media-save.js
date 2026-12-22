@@ -308,29 +308,40 @@ export function directAttachmentUrl(href, filename) {
  * bytes failed (for example the bucket sends no CORS headers and this
  * deployment has no proxy function to read them through). Downloads the
  * original file straight from Storage via an attachment-disposition URL —
- * no CORS, no functions, no in-memory copy of a large video. Triggered
- * only from the explicit Save button; returns the filename, or null when
- * the source is not a Storage URL or the click itself failed.
+ * no CORS, no functions, no in-memory copy of a large video.
+ *
+ * The URL is loaded in a hidden iframe, NOT a link/tab: the browser saves
+ * the file and the page never navigates or opens a "watch it there" tab.
+ * (A `target="_blank"` anchor sent users to a new tab where the video
+ * simply played.) Triggered only from the explicit Save button; returns
+ * the filename, or null when the source is not a Storage URL or setting
+ * up the download failed.
  */
 export function downloadVideoDirectly(src, id = "") {
     const filename = mediaFilename(id, videoExtensionFromUrl(src));
     const url = directAttachmentUrl(src, filename);
     if (!url) return null;
+    let frame = null;
     try {
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.target = "_blank";
-        anchor.rel = "noopener noreferrer";
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        try {
-            anchor.click();
-        } finally {
-            if (typeof anchor.remove === "function") anchor.remove();
-        }
+        frame = document.createElement("iframe");
+        frame.style.display = "none";
+        frame.style.width = "0";
+        frame.style.height = "0";
+        if (typeof frame.setAttribute === "function") frame.setAttribute("aria-hidden", "true");
+        frame.src = url;
+        document.body.appendChild(frame);
+        // Give the browser time to start the download before removing the
+        // frame; removing it immediately can cancel the save in some
+        // browsers. The frame is invisible and inert meanwhile.
+        setTimeout(() => {
+            if (frame && typeof frame.remove === "function") frame.remove();
+        }, 60000);
         return filename;
     } catch (error) {
         console.warn("[CashClique] direct video download fallback failed:", error);
+        if (frame && typeof frame.remove === "function") {
+            try { frame.remove(); } catch (_) { /* already gone */ }
+        }
         return null;
     }
 }
