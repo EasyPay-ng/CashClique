@@ -22,7 +22,7 @@ import {
     createVideoDownload,
     directAttachmentUrl,
     downloadBlob,
-    downloadVideoDirectly,
+    openOriginalInNewTab,
     extensionForContentType,
     fetchMediaBlob,
     isIosLikeBrowser,
@@ -525,46 +525,45 @@ test("directAttachmentUrl: forces an attachment download on Storage URLs only", 
     assert.strictEqual(dom.calls.windowOpen.length, 0);
 }));
 
-test("downloadVideoDirectly: downloads the original from Storage without functions or CORS, with no new tab", withDom({}, async (t, dom) => {
-    const filename = downloadVideoDirectly(STORAGE_URL, "v9");
+test("openOriginalInNewTab: opens the original from Storage without functions or CORS", withDom({}, async (t, dom) => {
+    const filename = openOriginalInNewTab(STORAGE_URL, "v9", "video");
 
     assert.strictEqual(filename, "cashclique_v9.mp4");
-    const frame = dom.lastAppended;
-    assert.ok(frame, "a hidden frame was appended to trigger the download");
-    assert.strictEqual(frame.style.display, "none", "the download frame is invisible");
-    assert.ok(frame.src.indexOf("response-content-disposition=attachment") !== -1,
-        "the frame loads the attachment URL");
-    assert.ok(frame.src.indexOf("1f9c5f2a") !== -1, "the tokenized URL is used as-is otherwise");
-    assert.ok(frame.src.indexOf("cashclique_v9.mp4") !== -1, "the saved file keeps its CashClique name");
-    assert.strictEqual(frame.target, undefined, "no _blank navigation — the page never leaves for a watch tab");
-    assert.strictEqual(dom.calls.downloads.length, 0, "no anchor click / new tab is opened");
+    assert.strictEqual(dom.calls.downloads.length, 1, "one anchor click opens the original");
+    const [download] = dom.calls.downloads;
+    assert.ok(download.href.indexOf("response-content-disposition=attachment") !== -1,
+        "the attachment URL is used where the browser honours it");
+    assert.ok(download.href.indexOf("1f9c5f2a") !== -1, "the tokenized URL is used as-is otherwise");
+    assert.ok(download.href.indexOf("cashclique_v9.mp4") !== -1, "the file keeps its CashClique name");
+    assert.strictEqual(download.download, "cashclique_v9.mp4");
+    assert.strictEqual(dom.lastAppended.target, "_blank",
+        "the original opens in a new tab so the app page stays put");
     assert.strictEqual(dom.calls.fetch.length, 0, "no fetch is needed for the fallback");
-    assert.strictEqual(dom.calls.windowOpen.length, 0, "no window.open either");
+    assert.strictEqual(dom.calls.windowOpen.length, 0, "no window.open — a plain anchor click");
 }));
 
-test("downloadVideoDirectly: extension follows the source URL; non-Storage sources are refused", withDom({}, async (t, dom) => {
-    assert.strictEqual(downloadVideoDirectly(STORAGE_URL.replace("clip.mp4", "clip.webm"), "v10"), "cashclique_v10.webm");
-    assert.ok(dom.lastAppended.src.indexOf("cashclique_v10.webm") !== -1, "the frame URL carries the .webm name");
-    const frameAfterWebm = dom.lastAppended;
+test("openOriginalInNewTab: extension follows the source URL and kind; non-Storage sources are refused", withDom({}, async (t, dom) => {
+    assert.strictEqual(openOriginalInNewTab(STORAGE_URL.replace("clip.mp4", "clip.webm"), "v10", "video"), "cashclique_v10.webm");
+    assert.ok(dom.calls.downloads[0].href.indexOf("cashclique_v10.webm") !== -1, "the URL carries the .webm name");
+    assert.strictEqual(
+        openOriginalInNewTab(PHOTO_URL.replace("photo.jpg", "photo.png"), "p9", "photo"),
+        "cashclique_p9.png", "photos keep their real extension");
+    assert.strictEqual(dom.calls.downloads.length, 2, "one tab per accepted source");
 
-    assert.strictEqual(downloadVideoDirectly("https://cdn.example.com/clip.mp4", "v11"), null,
-        "only Storage URLs are downloaded directly");
-    assert.strictEqual(downloadVideoDirectly("", "v12"), null);
-    assert.strictEqual(dom.lastAppended, frameAfterWebm, "refused sources append no frame");
-    assert.strictEqual(dom.calls.downloads.length, 0, "no anchor download happened");
+    assert.strictEqual(openOriginalInNewTab("https://cdn.example.com/clip.mp4", "v11", "video"), null,
+        "only Storage URLs are opened directly");
+    assert.strictEqual(openOriginalInNewTab("data:image/jpeg;base64,/9j/AAAA", "p10", "photo"), null,
+        "data-URL photos have no Storage original to open");
+    assert.strictEqual(openOriginalInNewTab("", "v12", "video"), null);
+    assert.strictEqual(dom.calls.downloads.length, 2, "refused sources open nothing");
 }));
 
-test("downloadVideoDirectly: a failed setup reports failure instead of a phantom save", withDom({}, async (t, dom) => {
-    const docRef = globalThis.document;
-    const original = docRef.createElement;
-    docRef.createElement = (tag) => {
-        if (tag === "iframe") throw new Error("frames blocked");
-        return original(tag);
-    };
-    // Hold docRef (not the global): withDom's restore hook may run first.
-    t.after(() => { docRef.createElement = original; });
+test("openOriginalInNewTab: a blocked click reports failure instead of a phantom save", withDom({}, async (t, dom) => {
+    const click = dom.helpers.FakeAnchor.prototype.click;
+    dom.helpers.FakeAnchor.prototype.click = () => { throw new Error("popup blocked"); };
+    t.after(() => { dom.helpers.FakeAnchor.prototype.click = click; });
 
-    assert.strictEqual(downloadVideoDirectly(STORAGE_URL, "v13"), null,
+    assert.strictEqual(openOriginalInNewTab(STORAGE_URL, "v13", "video"), null,
         "the Save button can show its error toast");
     assert.strictEqual(dom.calls.downloads.length, 0);
 }));

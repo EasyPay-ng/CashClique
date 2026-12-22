@@ -647,7 +647,7 @@ import {
     createWatermarkedJpeg,
     createVideoDownload,
     downloadBlob,
-    downloadVideoDirectly,
+    openOriginalInNewTab,
     mediaFilename
 } from "./js/media-save.js";
 import {
@@ -2733,9 +2733,9 @@ document.addEventListener("click", (e) => {
 // ==================== SAVE-TO-DEVICE DOWNLOADS ====================
 // Photos are re-encoded as new JPEGs with the CashClique mark baked in. Videos
 // download as the original file, with no watermark or re-encoding. Bytes are
-// fetched directly from Storage (no proxy function is deployed); a video
-// whose fetch is CORS-blocked falls back to a direct attachment download
-// from its Storage URL. Failures surface as an error toast.
+// fetched directly from Storage (no proxy function is deployed); when
+// reading the bytes or watermarking fails, the original media opens in a
+// new tab instead of erroring. Failures surface as an error toast.
 
 window.downloadPostItem = async function (postId) {
     const item = allPostsCache.find(entry => entry.id === postId);
@@ -2766,8 +2766,14 @@ async function savePhotoItem(post) {
             showToast("Save cancelled", "info");
             return;
         }
-        // No silent fallback: an unwatermarked copy is never saved and the
-        // media URL is never opened. The user stays on the feed.
+        // Watermarking needs readable bytes; when they cannot be fetched
+        // (e.g. bucket CORS not applied yet), save the original photo
+        // normally instead of failing: it opens in a new tab where the
+        // browser can save it.
+        if (openOriginalInNewTab(src, post.id, "photo")) {
+            showToast("Original photo opened in a new tab — save it from there", "success");
+            return;
+        }
         console.error("Photo save failed:", err);
         showToast((err && err.userMessage) || "Could not save photo", "error");
     }
@@ -2822,10 +2828,10 @@ async function saveVideoItem(post) {
             return;
         }
         // Fetching the bytes failed (e.g. the bucket sends no CORS headers
-        // and no proxy function is deployed): download the original video
-        // straight from Storage instead of giving up.
-        if (err && err.kind === 'network' && downloadVideoDirectly(videoUrl, post.id)) {
-            showToast("Video save started", "success");
+        // and no proxy function is deployed): open the original video in a
+        // new tab instead of giving up, and say so honestly.
+        if (err && err.kind === 'network' && openOriginalInNewTab(videoUrl, post.id, "video")) {
+            showToast("Video opened in a new tab — tap download there", "info");
             return;
         }
         console.error("Video save failed:", err);
@@ -2884,6 +2890,14 @@ window.downloadModalImage = async function () {
         dlHide();
         if (dlState.cancel || (err && err.kind === "cancelled")) {
             showToast("Save cancelled", "info");
+            return;
+        }
+        // Watermarking needs readable bytes; when they cannot be fetched
+        // (e.g. bucket CORS not applied yet), save the original photo
+        // normally instead of failing: it opens in a new tab where the
+        // browser can save it.
+        if (openOriginalInNewTab(src, id, "photo")) {
+            showToast("Original photo opened in a new tab — save it from there", "success");
             return;
         }
         console.error("Modal photo save failed:", err);
