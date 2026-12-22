@@ -125,11 +125,12 @@ test("photo: a CORS-blocked direct fetch fails loudly — no proxy, no unwaterma
 
         await assert.rejects(
             createWatermarkedJpeg({ id: "p3", src: PHOTO_URL }),
-            (error) => error instanceof MediaSaveError && error.kind === "network"
+            (error) => error instanceof MediaSaveError && error.kind === "network" && /CORS/.test(error.userMessage)
         );
 
-        assert.strictEqual(dom.calls.fetch.length, 1, "one direct attempt and nothing else (no functions deployed)");
+        assert.strictEqual(dom.calls.fetch.length, 2, "direct attempt plus one network-level retry (no functions deployed)");
         assert.strictEqual(dom.calls.fetch[0], PHOTO_URL);
+        assert.strictEqual(dom.calls.fetch[1], PHOTO_URL);
         assert.strictEqual(dom.calls.windowOpen.length, 0);
         assert.strictEqual(dom.calls.downloads.length, 0, "the original photo is never downloaded unwatermarked");
         assert.strictEqual(dom.calls.toBlob.length, 0, "nothing is encoded without the photo bytes");
@@ -145,6 +146,18 @@ test("photo: a tainted canvas fails loudly instead of saving an unwatermarked co
         assert.strictEqual(dom.calls.downloads.length, 0);
         assert.strictEqual(dom.calls.windowOpen.length, 0);
     }));
+
+test("photo: very large photos are capped instead of failing the encode", withDom({ remoteLogo: true, imageWidth: 8000, imageHeight: 6000 }, async (t, dom) => {
+    const result = await createWatermarkedJpeg({ id: "big", src: DATA_URL });
+
+    assert.ok(result.blob instanceof Blob, "the watermarked JPEG is still produced");
+    assert.ok(result.width <= 4096 && result.height <= 4096,
+        `output is capped for mobile canvas limits, got ${result.width}x${result.height}`);
+    // 8000x6000 is 48MP: the 12MP area cap binds first (scale 0.5).
+    assert.strictEqual(result.width, 4000);
+    assert.strictEqual(result.height, 3000, "aspect ratio is preserved");
+    assert.strictEqual(dom.calls.toBlob[0].width, 4000, "the canvas itself stayed within limits");
+}));
 
 test("photo: a failed JPEG encode raises an error with a message for the user",
     withDom({ remoteLogo: true, toBlobResult: "null" }, async (t, dom) => {
@@ -206,7 +219,7 @@ test("watermark: the mark is cached across saves", withDom({ remoteLogo: true },
 // Fetch chain (direct only: no proxy function is deployed)
 // ---------------------------------------------------------------------------
 
-test("fetchMediaBlob: one direct attempt, error when it fails", withDom({}, async (t, dom) => {
+test("fetchMediaBlob: a network-level failure is retried once, then errors", withDom({}, async (t, dom) => {
     dom.fetchHandler = async () => {
         throw new TypeError("Failed to fetch");
     };
@@ -216,8 +229,9 @@ test("fetchMediaBlob: one direct attempt, error when it fails", withDom({}, asyn
         (error) => error instanceof MediaSaveError && error.kind === "network" && !!error.userMessage
     );
 
-    assert.strictEqual(dom.calls.fetch.length, 1, "no second attempt against an undeployed proxy");
+    assert.strictEqual(dom.calls.fetch.length, 2, "the direct attempt plus exactly one retry");
     assert.strictEqual(dom.calls.fetch[0], STORAGE_URL);
+    assert.strictEqual(dom.calls.fetch[1], STORAGE_URL);
     assert.strictEqual(dom.calls.windowOpen.length, 0, "no tab is opened");
     assert.strictEqual(dom.calls.downloads.length, 0, "nothing is downloaded");
 }));
@@ -242,6 +256,26 @@ test("fetchMediaBlob: the direct result reports its content type", withDom({}, a
     assert.strictEqual(result.contentType, "video/mp4");
     assert.strictEqual(result.blob.size, VIDEO_BYTES.length);
     assert.strictEqual(dom.calls.fetch.length, 1);
+}));
+
+test("fetchMediaBlob: a flaky first attempt succeeds on the retry", withDom({}, async (t, dom) => {
+    let calls = 0;
+    dom.fetchHandler = async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError("Failed to fetch");
+        return fakeResponse(PHOTO_BYTES, { contentType: "image/jpeg" });
+    };
+
+    const result = await fetchMediaBlob(PHOTO_URL);
+    assert.strictEqual(result.blob.size, PHOTO_BYTES.length);
+    assert.strictEqual(dom.calls.fetch.length, 2, "failed once, recovered on the retry");
+}));
+
+test("fetchMediaBlob: an HTTP error is definitive and not retried", withDom({}, async (t, dom) => {
+    dom.fetchHandler = async () => fakeErrorResponse(404, "not found");
+
+    await assert.rejects(fetchMediaBlob(PHOTO_URL), (error) => error.kind === "network");
+    assert.strictEqual(dom.calls.fetch.length, 1, "a 404 will not fix itself");
 }));
 
 test("fetchMediaBlob: cancellation stops the chain", withDom({}, async (t, dom) => {
@@ -491,33 +525,44 @@ test("directAttachmentUrl: forces an attachment download on Storage URLs only", 
     assert.strictEqual(dom.calls.windowOpen.length, 0);
 }));
 
-test("downloadVideoDirectly: downloads the original from Storage without functions or CORS", withDom({}, async (t, dom) => {
+test("downloadVideoDirectly: downloads the original from Storage without functions or CORS, with no new tab", withDom({}, async (t, dom) => {
     const filename = downloadVideoDirectly(STORAGE_URL, "v9");
 
     assert.strictEqual(filename, "cashclique_v9.mp4");
-    assert.strictEqual(dom.calls.downloads.length, 1, "one anchor download");
-    const [download] = dom.calls.downloads;
-    assert.ok(download.href.indexOf("response-content-disposition=attachment") !== -1,
-        "the anchor points at the attachment URL");
-    assert.ok(download.href.indexOf("1f9c5f2a") !== -1, "the tokenized URL is used as-is otherwise");
-    assert.strictEqual(download.download, "cashclique_v9.mp4");
-    assert.strictEqual(dom.lastAppended.target, "_blank", "opens as a download, the page itself stays put");
+    const frame = dom.lastAppended;
+    assert.ok(frame, "a hidden frame was appended to trigger the download");
+    assert.strictEqual(frame.style.display, "none", "the download frame is invisible");
+    assert.ok(frame.src.indexOf("response-content-disposition=attachment") !== -1,
+        "the frame loads the attachment URL");
+    assert.ok(frame.src.indexOf("1f9c5f2a") !== -1, "the tokenized URL is used as-is otherwise");
+    assert.ok(frame.src.indexOf("cashclique_v9.mp4") !== -1, "the saved file keeps its CashClique name");
+    assert.strictEqual(frame.target, undefined, "no _blank navigation — the page never leaves for a watch tab");
+    assert.strictEqual(dom.calls.downloads.length, 0, "no anchor click / new tab is opened");
     assert.strictEqual(dom.calls.fetch.length, 0, "no fetch is needed for the fallback");
-    assert.strictEqual(dom.calls.windowOpen.length, 0, "no window.open — a plain anchor click");
+    assert.strictEqual(dom.calls.windowOpen.length, 0, "no window.open either");
 }));
 
 test("downloadVideoDirectly: extension follows the source URL; non-Storage sources are refused", withDom({}, async (t, dom) => {
     assert.strictEqual(downloadVideoDirectly(STORAGE_URL.replace("clip.mp4", "clip.webm"), "v10"), "cashclique_v10.webm");
+    assert.ok(dom.lastAppended.src.indexOf("cashclique_v10.webm") !== -1, "the frame URL carries the .webm name");
+    const frameAfterWebm = dom.lastAppended;
+
     assert.strictEqual(downloadVideoDirectly("https://cdn.example.com/clip.mp4", "v11"), null,
         "only Storage URLs are downloaded directly");
     assert.strictEqual(downloadVideoDirectly("", "v12"), null);
-    assert.strictEqual(dom.calls.downloads.length, 1, "only the Storage download happened");
+    assert.strictEqual(dom.lastAppended, frameAfterWebm, "refused sources append no frame");
+    assert.strictEqual(dom.calls.downloads.length, 0, "no anchor download happened");
 }));
 
-test("downloadVideoDirectly: a blocked click reports failure instead of a phantom save", withDom({}, async (t, dom) => {
-    const click = dom.helpers.FakeAnchor.prototype.click;
-    dom.helpers.FakeAnchor.prototype.click = () => { throw new Error("popup blocked"); };
-    t.after(() => { dom.helpers.FakeAnchor.prototype.click = click; });
+test("downloadVideoDirectly: a failed setup reports failure instead of a phantom save", withDom({}, async (t, dom) => {
+    const docRef = globalThis.document;
+    const original = docRef.createElement;
+    docRef.createElement = (tag) => {
+        if (tag === "iframe") throw new Error("frames blocked");
+        return original(tag);
+    };
+    // Hold docRef (not the global): withDom's restore hook may run first.
+    t.after(() => { docRef.createElement = original; });
 
     assert.strictEqual(downloadVideoDirectly(STORAGE_URL, "v13"), null,
         "the Save button can show its error toast");
@@ -527,7 +572,7 @@ test("downloadVideoDirectly: a blocked click reports failure instead of a phanto
 test("video: unreachable media raises an error without navigation", withDom({}, async (t, dom) => {
     dom.fetchHandler = async () => { throw new TypeError("Failed to fetch"); };
     await assert.rejects(createVideoDownload({ src: STORAGE_URL }), e => e.kind === "network");
-    assert.strictEqual(dom.calls.fetch.length, 1, "one direct attempt; the button layer owns any fallback");
+    assert.strictEqual(dom.calls.fetch.length, 2, "direct attempt plus one retry; the button layer owns any fallback");
     assert.strictEqual(dom.calls.windowOpen.length, 0);
     assert.strictEqual(dom.calls.navigations.length, 0);
     assert.strictEqual(dom.calls.downloads.length, 0);

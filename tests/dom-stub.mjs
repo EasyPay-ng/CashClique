@@ -213,8 +213,8 @@ export function installDom(options = {}) {
             const loads = imageShouldLoad(value, dom.options);
             setTimeout(() => {
                 if (loads) {
-                    this.naturalWidth = 512;
-                    this.naturalHeight = 512;
+                    this.naturalWidth = dom.options.imageWidth || 512;
+                    this.naturalHeight = dom.options.imageHeight || 512;
                     this.width = 512;
                     this.height = 512;
                     if (this.onload) this.onload();
