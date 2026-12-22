@@ -12,12 +12,13 @@
  *     back to: the bucket must send CORS headers for fetch() to read the
  *     bytes (storage.cors.json, applied once with `npm run storage:cors`).
  *     When reading the bytes is blocked anyway, the Save buttons fall back
- *     to openOriginalInNewTab(): the original file opened in a new tab,
- *     where the browser's own save/download controls apply. (Verified:
- *     Firebase Storage serves these URLs inline and ignores the
- *     response-content-disposition override, so neither a hidden iframe
- *     nor an attachment link can force a straight download without CORS
- *     or a proxy — the tab is the honest fallback, with a toast saying so.)
+ *     in two steps: downloadOriginalViaAttachment() flips the object's
+ *     contentDisposition metadata to attachment (Storage serves token
+ *     URLs inline and ignores the response-content-disposition override,
+ *     but honours the object's own metadata) and loads it in a hidden
+ *     iframe, which browsers then download straight away - no new tab.
+ *     If the flip is refused, openOriginalInNewTab() opens the original
+ *     in a new tab, with a toast saying so.
  */
 
 import {
@@ -284,11 +285,12 @@ export function buildProxyUrl(href, filename) {
 }
 
 /**
- * The Storage URL with download-forcing response overrides, for the
- * functions-free video fallback below. Firebase Storage honours
- * `response-content-disposition=attachment` on tokenized download URLs,
- * so the browser saves the file instead of playing it. Returns "" for
- * anything that is not a Storage download URL.
+ * The Storage URL with download-forcing response overrides. Note:
+ * Firebase Storage ignores these overrides on its tokenized download
+ * URLs (verified) - they only help on hosts that honour them. For real
+ * forced downloads of Storage files, downloadOriginalViaAttachment()
+ * flips the object's contentDisposition metadata instead. Returns ""
+ * for anything that is not a Storage download URL.
  */
 export function directAttachmentUrl(href, filename) {
     if (!isStorageDownloadUrl(href)) return "";
@@ -338,6 +340,57 @@ export function openOriginalInNewTab(src, id = "", kind = "video") {
         return filename;
     } catch (error) {
         console.warn("[CashClique] opening the original media failed:", error);
+        return null;
+    }
+}
+
+/**
+ * Straight-download fallback used by the Save buttons when reading the
+ * media bytes failed (for example the bucket sends no CORS headers and
+ * this deployment has no proxy function to read them through).
+ *
+ * Firebase Storage serves token download URLs inline and ignores the
+ * response-content-disposition override, so an iframe or link alone just
+ * renders the file invisibly or in a tab. But the object's own
+ * contentDisposition metadata IS honoured: the page-supplied
+ * `forceAttachmentDisposition(src, filename)` flips it to attachment
+ * (needs write permission on the object), after which loading the URL
+ * in a hidden iframe makes the browser download instead of display -
+ * no new tab, no in-memory copy of a large video. Resolves with the
+ * filename only once the flip succeeded and the download was triggered;
+ * resolves null when the source is not a Storage URL, no flipper was
+ * supplied, or the flip was refused (the caller then falls back to
+ * openOriginalInNewTab). Triggered only from the explicit Save button.
+ */
+export async function downloadOriginalViaAttachment(src, id = "", kind = "video", forceAttachmentDisposition) {
+    const extension = kind === "photo" ? imageExtensionFromUrl(src) : videoExtensionFromUrl(src);
+    const filename = mediaFilename(id, extension);
+    const url = directAttachmentUrl(src, filename);
+    if (!url) return null;
+    let frame = null;
+    try {
+        if (typeof forceAttachmentDisposition !== "function") return null;
+        const flipped = await forceAttachmentDisposition(src, filename);
+        if (!flipped) return null;
+        frame = document.createElement("iframe");
+        frame.style.display = "none";
+        frame.style.width = "0";
+        frame.style.height = "0";
+        if (typeof frame.setAttribute === "function") frame.setAttribute("aria-hidden", "true");
+        frame.src = url;
+        document.body.appendChild(frame);
+        // Give the browser time to start the download before removing the
+        // frame; removing it immediately can cancel the save in some
+        // browsers. The frame is invisible and inert meanwhile.
+        setTimeout(() => {
+            if (frame && typeof frame.remove === "function") frame.remove();
+        }, 60000);
+        return filename;
+    } catch (error) {
+        console.warn("[CashClique] attachment download fallback failed:", error);
+        if (frame && typeof frame.remove === "function") {
+            try { frame.remove(); } catch (_) { /* already gone */ }
+        }
         return null;
     }
 }

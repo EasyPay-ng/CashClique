@@ -269,6 +269,7 @@ export function runDashboard(posts, overrides = {}) {
         createVideoDownload: async () => ({ blob: null, filename: "x.mp4" }),
         downloadBlob: () => {},
         openOriginalInNewTab: () => null,
+        downloadOriginalViaAttachment: async () => null,
         mediaFilename: (id, extension) => `${id}.${extension}`,
         document: dom,
         localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
