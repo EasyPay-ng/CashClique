@@ -125,11 +125,12 @@ test("photo: a CORS-blocked direct fetch fails loudly — no proxy, no unwaterma
 
         await assert.rejects(
             createWatermarkedJpeg({ id: "p3", src: PHOTO_URL }),
-            (error) => error instanceof MediaSaveError && error.kind === "network"
+            (error) => error instanceof MediaSaveError && error.kind === "network" && /CORS/.test(error.userMessage)
         );
 
-        assert.strictEqual(dom.calls.fetch.length, 1, "one direct attempt and nothing else (no functions deployed)");
+        assert.strictEqual(dom.calls.fetch.length, 2, "direct attempt plus one network-level retry (no functions deployed)");
         assert.strictEqual(dom.calls.fetch[0], PHOTO_URL);
+        assert.strictEqual(dom.calls.fetch[1], PHOTO_URL);
         assert.strictEqual(dom.calls.windowOpen.length, 0);
         assert.strictEqual(dom.calls.downloads.length, 0, "the original photo is never downloaded unwatermarked");
         assert.strictEqual(dom.calls.toBlob.length, 0, "nothing is encoded without the photo bytes");
@@ -145,6 +146,18 @@ test("photo: a tainted canvas fails loudly instead of saving an unwatermarked co
         assert.strictEqual(dom.calls.downloads.length, 0);
         assert.strictEqual(dom.calls.windowOpen.length, 0);
     }));
+
+test("photo: very large photos are capped instead of failing the encode", withDom({ remoteLogo: true, imageWidth: 8000, imageHeight: 6000 }, async (t, dom) => {
+    const result = await createWatermarkedJpeg({ id: "big", src: DATA_URL });
+
+    assert.ok(result.blob instanceof Blob, "the watermarked JPEG is still produced");
+    assert.ok(result.width <= 4096 && result.height <= 4096,
+        `output is capped for mobile canvas limits, got ${result.width}x${result.height}`);
+    // 8000x6000 is 48MP: the 12MP area cap binds first (scale 0.5).
+    assert.strictEqual(result.width, 4000);
+    assert.strictEqual(result.height, 3000, "aspect ratio is preserved");
+    assert.strictEqual(dom.calls.toBlob[0].width, 4000, "the canvas itself stayed within limits");
+}));
 
 test("photo: a failed JPEG encode raises an error with a message for the user",
     withDom({ remoteLogo: true, toBlobResult: "null" }, async (t, dom) => {
@@ -206,7 +219,7 @@ test("watermark: the mark is cached across saves", withDom({ remoteLogo: true },
 // Fetch chain (direct only: no proxy function is deployed)
 // ---------------------------------------------------------------------------
 
-test("fetchMediaBlob: one direct attempt, error when it fails", withDom({}, async (t, dom) => {
+test("fetchMediaBlob: a network-level failure is retried once, then errors", withDom({}, async (t, dom) => {
     dom.fetchHandler = async () => {
         throw new TypeError("Failed to fetch");
     };
@@ -216,8 +229,9 @@ test("fetchMediaBlob: one direct attempt, error when it fails", withDom({}, asyn
         (error) => error instanceof MediaSaveError && error.kind === "network" && !!error.userMessage
     );
 
-    assert.strictEqual(dom.calls.fetch.length, 1, "no second attempt against an undeployed proxy");
+    assert.strictEqual(dom.calls.fetch.length, 2, "the direct attempt plus exactly one retry");
     assert.strictEqual(dom.calls.fetch[0], STORAGE_URL);
+    assert.strictEqual(dom.calls.fetch[1], STORAGE_URL);
     assert.strictEqual(dom.calls.windowOpen.length, 0, "no tab is opened");
     assert.strictEqual(dom.calls.downloads.length, 0, "nothing is downloaded");
 }));
@@ -242,6 +256,26 @@ test("fetchMediaBlob: the direct result reports its content type", withDom({}, a
     assert.strictEqual(result.contentType, "video/mp4");
     assert.strictEqual(result.blob.size, VIDEO_BYTES.length);
     assert.strictEqual(dom.calls.fetch.length, 1);
+}));
+
+test("fetchMediaBlob: a flaky first attempt succeeds on the retry", withDom({}, async (t, dom) => {
+    let calls = 0;
+    dom.fetchHandler = async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError("Failed to fetch");
+        return fakeResponse(PHOTO_BYTES, { contentType: "image/jpeg" });
+    };
+
+    const result = await fetchMediaBlob(PHOTO_URL);
+    assert.strictEqual(result.blob.size, PHOTO_BYTES.length);
+    assert.strictEqual(dom.calls.fetch.length, 2, "failed once, recovered on the retry");
+}));
+
+test("fetchMediaBlob: an HTTP error is definitive and not retried", withDom({}, async (t, dom) => {
+    dom.fetchHandler = async () => fakeErrorResponse(404, "not found");
+
+    await assert.rejects(fetchMediaBlob(PHOTO_URL), (error) => error.kind === "network");
+    assert.strictEqual(dom.calls.fetch.length, 1, "a 404 will not fix itself");
 }));
 
 test("fetchMediaBlob: cancellation stops the chain", withDom({}, async (t, dom) => {
@@ -527,7 +561,7 @@ test("downloadVideoDirectly: a blocked click reports failure instead of a phanto
 test("video: unreachable media raises an error without navigation", withDom({}, async (t, dom) => {
     dom.fetchHandler = async () => { throw new TypeError("Failed to fetch"); };
     await assert.rejects(createVideoDownload({ src: STORAGE_URL }), e => e.kind === "network");
-    assert.strictEqual(dom.calls.fetch.length, 1, "one direct attempt; the button layer owns any fallback");
+    assert.strictEqual(dom.calls.fetch.length, 2, "direct attempt plus one retry; the button layer owns any fallback");
     assert.strictEqual(dom.calls.windowOpen.length, 0);
     assert.strictEqual(dom.calls.navigations.length, 0);
     assert.strictEqual(dom.calls.downloads.length, 0);

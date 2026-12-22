@@ -348,22 +348,37 @@ export async function fetchMediaBlob(href, options = {}) {
     if (!href) throw new MediaSaveError("network", "No media URL to download");
     if (isCancelled()) throw new MediaSaveError("cancelled", "Save cancelled");
 
-    try {
-        const result = await fetchOnce(href, { timeoutMs, isCancelled });
-        return {
-            blob: result.blob,
-            contentType: result.contentType,
-            viaProxy: false
-        };
-    } catch (error) {
-        if (error instanceof MediaSaveError && error.kind === "cancelled") throw error;
-        const reason = (error && error.message) || String(error);
-        console.warn("[CashClique] media fetch failed:", error);
-        throw new MediaSaveError("network", "Could not download the media file", {
-            userMessage: USER_MESSAGES.network,
-            details: "direct: " + reason
-        });
+    // One retry for network-level failures (fetch() rejects with a
+    // TypeError on a dropped connection or a CORS block): connections on
+    // mobile networks blip often enough that an immediate second try
+    // turns many would-be errors into successful saves. HTTP responses
+    // (404, 500, …) are definitive answers and are not retried, and a
+    // CORS block simply fails twice, fast.
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (isCancelled()) throw new MediaSaveError("cancelled", "Save cancelled");
+        try {
+            const result = await fetchOnce(href, { timeoutMs, isCancelled });
+            return {
+                blob: result.blob,
+                contentType: result.contentType,
+                viaProxy: false
+            };
+        } catch (error) {
+            if (error instanceof MediaSaveError && error.kind === "cancelled") throw error;
+            lastError = error;
+            const networkLevel = error && (error.name === "TypeError" || error instanceof TypeError);
+            if (!networkLevel) break;
+            if (attempt === 0) console.warn("[CashClique] media fetch failed, retrying once:", error);
+        }
     }
+
+    const reason = (lastError && lastError.message) || String(lastError || "unknown error");
+    console.warn("[CashClique] media fetch failed:", lastError);
+    throw new MediaSaveError("network", "Could not download the media file", {
+        userMessage: USER_MESSAGES.network,
+        details: "direct: " + reason
+    });
 }
 
 async function fetchOnce(url, options) {
@@ -384,7 +399,7 @@ async function fetchOnce(url, options) {
             redirect: "follow"
         });
         if (!response.ok) {
-            // The proxy explains rejections in a small JSON body. Keep it in
+            // Storage explains rejections in a small JSON body. Keep it in
             // the logged reason (never in the toast) so a failing save can be
             // diagnosed from the console.
             const reason = await readErrorReason(response);
@@ -493,7 +508,25 @@ export async function createWatermarkedJpeg(options = {}) {
         } else if (/^data:/i.test(src)) {
             imageSource = src;
         } else {
-            const fetched = await fetchMediaBlob(src, { filename: targetName, isCancelled });
+            let fetched;
+            try {
+                fetched = await fetchMediaBlob(src, { filename: targetName, isCancelled });
+            } catch (error) {
+                // A network-kind failure on a Storage photo almost always
+                // means the bucket sent no CORS headers (this deployment
+                // has no proxy function): the browser happily displays the
+                // photo in an <img> but blocks fetch() from reading it, so
+                // there are no bytes to watermark. Say so plainly instead
+                // of blaming the connection.
+                if (error && error.kind === "network" && isStorageDownloadUrl(src)) {
+                    throw new MediaSaveError("network", "Could not download the photo bytes", {
+                        userMessage: "Couldn't download this photo for watermarking. If this keeps happening, the storage bucket's CORS settings need updating (see storage.cors.json).",
+                        details: error.details || "",
+                        cause: error
+                    });
+                }
+                throw error;
+            }
             objectUrl = URL.createObjectURL(fetched.blob);
             imageSource = objectUrl;
         }
@@ -503,9 +536,25 @@ export async function createWatermarkedJpeg(options = {}) {
         const image = await loadImageElement(imageSource, { timeoutMs: 30000 });
         if (!image) throw new MediaSaveError("render", "Could not decode this photo");
 
-        const width = image.naturalWidth || image.width;
-        const height = image.naturalHeight || image.height;
-        if (!width || !height) throw new MediaSaveError("render", "Could not read this photo's dimensions");
+        const sourceWidth = image.naturalWidth || image.width;
+        const sourceHeight = image.naturalHeight || image.height;
+        if (!sourceWidth || !sourceHeight) throw new MediaSaveError("render", "Could not read this photo's dimensions");
+
+        // Phone cameras produce very large photos; some mobile browsers cap
+        // canvas pixels well below a 48MP shot and canvas.toBlob() then
+        // returns null (a watermark error for an otherwise fine photo).
+        // Cap the saved copy at a generous social-media size instead of
+        // failing: typical photos are far below these limits and are
+        // saved at full size.
+        const MAX_EDGE = 4096;
+        const MAX_AREA = 12000000;
+        const scale = Math.min(
+            1,
+            MAX_EDGE / Math.max(sourceWidth, sourceHeight),
+            Math.sqrt(MAX_AREA / (sourceWidth * sourceHeight))
+        );
+        const width = Math.max(1, Math.round(sourceWidth * scale));
+        const height = Math.max(1, Math.round(sourceHeight * scale));
 
         const canvas = document.createElement("canvas");
         canvas.width = width;
