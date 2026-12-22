@@ -1282,11 +1282,13 @@ html, body { height: 100%; overflow: hidden; background: #000; }
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, query, orderBy, getDocs, onSnapshot, doc, getDoc, updateDoc, increment, arrayUnion, arrayRemove, addDoc, serverTimestamp, limit, startAfter, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getStorage, ref, updateMetadata } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
 import {
     createWatermarkedJpeg,
     createVideoDownload,
     downloadBlob,
     openOriginalInNewTab,
+    downloadOriginalViaAttachment,
     mediaFilename
 } from "./js/media-save.js";
 import { preventDirectVideoDownload, preventDirectImageDownload, installMediaContextMenuGuard } from "./js/video-guard.js";
@@ -2320,8 +2322,30 @@ document.getElementById('logout').addEventListener('click', (e) => {
 // Photos are re-encoded as new JPEGs with the CashClique mark baked in. Videos
 // download as the original file, with no watermark or re-encoding. Bytes are
 // fetched directly from Storage (no proxy function is deployed); when
-// reading the bytes or watermarking fails, the original media opens in a
-// new tab instead of erroring. Failures surface as an error toast.
+// reading the bytes or watermarking fails, Save first switches the file
+// to attachment disposition and downloads it straight (no new tab), and
+// only if that is refused opens the original in a new tab instead of
+// erroring. Failures surface as an error toast.
+
+// Switches a Storage file to attachment disposition so browsers download
+// it instead of displaying/playing it inline (Firebase serves token URLs
+// inline and ignores URL-level download overrides, but the
+// object's own contentDisposition metadata is honoured). Needs write
+// permission on the object; resolves false when refused/unavailable so
+// the caller can fall back to opening the original in a new tab.
+let cashCliqueStorage = null;
+async function forceAttachmentDisposition(src, filename) {
+    try {
+        if (!cashCliqueStorage) cashCliqueStorage = getStorage(app);
+        await updateMetadata(ref(cashCliqueStorage, src), {
+            contentDisposition: `attachment; filename="${filename}"`
+        });
+        return true;
+    } catch (error) {
+        console.warn("[CashClique] could not switch the file to download mode:", error);
+        return false;
+    }
+}
 
 window.downloadPostItem = async function (postId) {
     const item = feedItems.find(i => i.kind === 'post' && i.id === postId);
@@ -2346,8 +2370,13 @@ async function savePhotoItem(post) {
         console.error("Photo save failed:", err);
         if (err && err.kind === 'cancelled') { showToast("Save cancelled", "info"); return; }
         // Watermarking needs readable bytes; when they cannot be fetched,
-        // save the original photo normally instead of failing: it opens
-        // in a new tab where the browser can save it.
+        // save the original photo normally instead of failing: first as
+        // a straight attachment download, else opened in a new tab for
+        // the browser to save.
+        if (await downloadOriginalViaAttachment(src, post.id, "photo", forceAttachmentDisposition)) {
+            showToast("Downloading original photo…", "success");
+            return;
+        }
         if (openOriginalInNewTab(src, post.id, "photo")) {
             showToast("Original photo opened in a new tab — save it from there", "success");
             return;
@@ -2397,8 +2426,13 @@ async function saveVideoItem(post) {
             return;
         }
         // Fetching the bytes failed (e.g. the bucket sends no CORS headers
-        // and no proxy function is deployed): open the original video in a
-        // new tab instead of giving up, and say so honestly.
+        // and no proxy function is deployed): download the original
+        // straight (attachment flip), else open it in a new tab - either
+        // way the toast says exactly what happened.
+        if (err && err.kind === 'network' && await downloadOriginalViaAttachment(videoUrl, post.id, "video", forceAttachmentDisposition)) {
+            showToast("Downloading video…", "success");
+            return;
+        }
         if (err && err.kind === 'network' && openOriginalInNewTab(videoUrl, post.id, "video")) {
             showToast("Video opened in a new tab — tap download there", "info");
             return;

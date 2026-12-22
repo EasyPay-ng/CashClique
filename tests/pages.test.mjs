@@ -70,12 +70,17 @@ for (const page of PAGES) {
         assert.match(code, /await createWatermarkedJpeg\(/, "photos are watermarked");
         assert.match(code, /await createVideoDownload\(/, "videos download unchanged");
         // No proxy function is deployed: when reading the bytes or
-        // watermarking fails, the Save buttons open the original media in
-        // a new tab instead of erroring (videos and photos alike).
+        // watermarking fails, Save first flips the file to attachment
+        // disposition and downloads it straight; only if that is refused
+        // does it open the original in a new tab (videos and photos alike).
+        assert.match(code, /downloadOriginalViaAttachment\(videoUrl,/,
+            "videos try a straight attachment download first");
+        assert.match(code, /downloadOriginalViaAttachment\(src,/,
+            "photos try a straight attachment download first");
         assert.match(code, /openOriginalInNewTab\(videoUrl,.*\"video\"/,
-            "videos have a functions-free fallback");
+            "videos keep the new-tab fallback");
         assert.match(code, /openOriginalInNewTab\(src,/,
-            "photos save the original when watermarking cannot run");
+            "photos keep the new-tab fallback");
         const downloads = code.match(/downloadBlob\([^)]*\)/g) || [];
         assert.strictEqual(downloads.length, 2, "one download per media kind");
         downloads.forEach((call) => {

@@ -23,6 +23,7 @@ import {
     directAttachmentUrl,
     downloadBlob,
     openOriginalInNewTab,
+    downloadOriginalViaAttachment,
     extensionForContentType,
     fetchMediaBlob,
     isIosLikeBrowser,
@@ -566,6 +567,75 @@ test("openOriginalInNewTab: a blocked click reports failure instead of a phantom
     assert.strictEqual(openOriginalInNewTab(STORAGE_URL, "v13", "video"), null,
         "the Save button can show its error toast");
     assert.strictEqual(dom.calls.downloads.length, 0);
+}));
+
+test("downloadOriginalViaAttachment: flips the file to attachment mode, then downloads it invisibly", withDom({}, async (t, dom) => {
+    const flips = [];
+    const filename = await downloadOriginalViaAttachment(STORAGE_URL, "v21", "video", async (src, name) => {
+        flips.push([src, name]);
+        return true;
+    });
+
+    assert.strictEqual(filename, "cashclique_v21.mp4");
+    assert.deepStrictEqual(flips, [[STORAGE_URL, "cashclique_v21.mp4"]],
+        "the flipper is asked to switch that exact file to attachment mode");
+    const frame = dom.lastAppended;
+    assert.ok(frame, "a hidden frame was appended to trigger the download");
+    assert.strictEqual(frame.style.display, "none", "the download frame is invisible");
+    assert.ok(frame.src.indexOf("response-content-disposition=attachment") !== -1,
+        "the frame loads the attachment URL");
+    assert.ok(frame.src.indexOf("1f9c5f2a") !== -1, "the tokenized URL is used as-is otherwise");
+    assert.ok(frame.src.indexOf("cashclique_v21.mp4") !== -1, "the saved file keeps its CashClique name");
+    assert.strictEqual(dom.calls.downloads.length, 0, "no tab/anchor navigation happens");
+    assert.strictEqual(dom.calls.fetch.length, 0, "no fetch is needed for the fallback");
+}));
+
+test("downloadOriginalViaAttachment: photos keep their real extension; the flipper sees the photo URL", withDom({}, async (t, dom) => {
+    const flips = [];
+    const filename = await downloadOriginalViaAttachment(PHOTO_URL.replace("photo.jpg", "photo.png"), "p21", "photo", async (src, name) => {
+        flips.push([src, name]);
+        return true;
+    });
+
+    assert.strictEqual(filename, "cashclique_p21.png");
+    assert.deepStrictEqual(flips, [[PHOTO_URL.replace("photo.jpg", "photo.png"), "cashclique_p21.png"]]);
+}));
+
+test("downloadOriginalViaAttachment: a refused flip falls through without a phantom download", withDom({}, async (t, dom) => {
+    const filename = await downloadOriginalViaAttachment(STORAGE_URL, "v22", "video", async () => false);
+
+    assert.strictEqual(filename, null, "the caller can use the new-tab fallback");
+    assert.ok(!dom.lastAppended, "no iframe was loaded");
+    assert.strictEqual(dom.calls.downloads.length, 0);
+}));
+
+test("downloadOriginalViaAttachment: a throwing flipper also falls through safely", withDom({}, async (t, dom) => {
+    const filename = await downloadOriginalViaAttachment(STORAGE_URL, "v23", "video", async () => {
+        throw new Error("storage/unauthorized");
+    });
+
+    assert.strictEqual(filename, null);
+    assert.ok(!dom.lastAppended, "no iframe was loaded");
+}));
+
+test("downloadOriginalViaAttachment: without a flipper it refuses instead of faking a download", withDom({}, async (t, dom) => {
+    const filename = await downloadOriginalViaAttachment(STORAGE_URL, "v24", "video");
+
+    assert.strictEqual(filename, null,
+        "an unflipped Storage URL just renders inline, so failure is reported honestly");
+    assert.ok(!dom.lastAppended, "no iframe was loaded");
+}));
+
+test("downloadOriginalViaAttachment: non-Storage sources never reach the flipper", withDom({}, async (t, dom) => {
+    let called = false;
+    const filename = await downloadOriginalViaAttachment("https://cdn.example.com/clip.mp4", "v25", "video", async () => {
+        called = true;
+        return true;
+    });
+
+    assert.strictEqual(filename, null);
+    assert.strictEqual(called, false, "only Storage objects can be flipped");
+    assert.ok(!dom.lastAppended, "no iframe was loaded");
 }));
 
 test("video: unreachable media raises an error without navigation", withDom({}, async (t, dom) => {

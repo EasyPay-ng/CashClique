@@ -12,16 +12,18 @@ Media can only be saved to a device through the on-page **Save** buttons
 `js/media-guard.js` and `js/video-guard.js`).
 
 - **Videos** download as the original file. They are fetched directly
-  from Storage; if that fetch is blocked, the Save button opens the
-  original in a new tab and says so (Firebase Storage ignores the
-  attachment-disposition override on its download URLs, so no
-  functions-free trick can force a straight download without CORS).
+  from Storage; if that fetch is blocked, Save flips the file's
+  `contentDisposition` metadata to `attachment` on Storage (which the
+  server honours, unlike the URL override it ignores) and downloads it
+  straight, with no new tab. If that flip is refused, the original
+  opens in a new tab instead and the toast says so.
 - **Photos** are re-encoded as watermarked JPEGs (`js/media-save.js`).
   Watermarking requires reading the photo bytes in the browser, which
   the browser only allows when the Storage bucket sends CORS headers.
   Photos display fine in `<img>` tags without CORS, but watermarked
-  saves then fail; in that case Save falls back to opening the original
-  photo in a new tab, where the browser can save it normally.
+  saves then fail; in that case Save falls back to the same straight
+  attachment download of the original photo (unwatermarked), then to a
+  new tab if the flip is refused.
 
 ### One-time setup: Storage CORS (required for photo saves)
 
